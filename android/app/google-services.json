@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "125788220549",
+    "project_id": "kiro-c5e5a",
+    "storage_bucket": "kiro-c5e5a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:125788220549:android:7913704ef3ab193a680dec",
+        "android_client_info": {
+          "package_name": "com.example.kiro_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBZ71rHskTpH7O5fPGHh3CPsFc7ICZBjqI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
