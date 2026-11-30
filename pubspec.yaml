@@ -1,22 +1,66 @@
-name: kiro_app
-description: تطبيق كيرو للمراسلة الفورية
-publish_to: 'none'
-version: 1.0.0+1
+name: Build & Release Flutter APK
 
-environment:
-  sdk: '>=3.2.0 <4.0.0'
+on:
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: '(v1.0.0 :مثال) رقم الإصدار'
+        required: true
+        default: 'v1.0.0'
+      build_type:
+        description: '(release أو debug) نوع البناء'
+        required: true
+        default: 'release'
+        type: choice
+        options:
+          - release
+          - debug
 
-dependencies:
-  flutter:
-    sdk: flutter
-  firebase_core: ^3.6.0
-  firebase_auth: ^5.3.1
-  cloud_firestore: ^5.4.4
+permissions:
+  contents: write
 
-dev_dependencies:
-  flutter_test:
-    sdk: flutter
-  flutter_lints: ^4.0.0
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
 
-flutter:
-  uses-material-design: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Generate clean Android v2 project
+        run: |
+          cp android/app/google-services.json /tmp/google-services.json
+          rm -rf android
+          flutter create . --platforms=android
+          cp /tmp/google-services.json android/app/google-services.json
+
+      - name: Get Flutter dependencies
+        run: flutter pub get
+
+      - name: Build APK
+        run: |
+          if [ "${{ github.event.inputs.build_type }}" == "release" ]; then
+            flutter build apk --release
+          else
+            flutter build apk --debug
+          fi
+
+      - name: Publish APK to GitHub Releases
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ github.event.inputs.tag_name }}
+          name: Kiro App ${{ github.event.inputs.tag_name }}
+          files: |
+            build/app/outputs/flutter-apk/app-*.apk
