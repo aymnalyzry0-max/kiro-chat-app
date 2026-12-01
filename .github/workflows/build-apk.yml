@@ -28,17 +28,14 @@ jobs:
     - name: Generate Android Project files
       run: flutter create . --platforms=android --project-name kiro_chat_app
 
-    - name: Fix Application ID to match Firebase
+    - name: Fix Application ID and Add Google Services Plugin
       run: |
+        # تغيير applicationId ليتطابق مع Firebase
         sed -i 's/applicationId ".*"/applicationId "com.example.kiro_app"/g' android/app/build.gradle
-
-    - name: Add Google Services to root build.gradle
-      run: |
-        sed -i 's/dependencies {/dependencies {\n        classpath "com.google.gms:google-services:4.4.1"/' android/build.gradle
-
-    - name: Add Google Services to app build.gradle
-      run: |
-        echo 'apply plugin: "com.google.gms.google-services"' >> android/app/build.gradle
+        
+        # إضافة معرف إضافة Google Services إلى ملف settings.gradle (الطريقة الصحيحة)
+        # نبحث عن سطر "dev.flutter.flutter-plugin-loader" ونضيف السطر الجديد تحته
+        sed -i '/id "dev.flutter.flutter-plugin-loader"/a \        id "com.google.gms.google-services" version "4.4.1" apply false' android/settings.gradle
 
     - name: Get Flutter dependencies
       run: flutter pub get
