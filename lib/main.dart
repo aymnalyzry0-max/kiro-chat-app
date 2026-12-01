@@ -38,9 +38,11 @@ class KiroApp extends StatelessWidget {
             );
           }
           if (snapshot.hasData && snapshot.data != null) {
-            return const HomeScreen();
+            // تم إزالة كلمة const من هنا لحل مشكلة Not a constant expression
+            return HomeScreen(); 
           }
-          return const LoginScreen();
+          // تم إزالة كلمة const من هنا أيضاً
+          return LoginScreen(); 
         },
       ),
     );
