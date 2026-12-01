@@ -33,16 +33,14 @@ jobs:
 
       - name: Fix Application ID
         run: |
-          python3 -c '
-          import re
-          from pathlib import Path
-          for p in [Path("android/app/build.gradle"), Path("android/app/build.gradle.kts")]:
-              if p.exists():
-                  s = p.read_text(encoding="utf-8")
-                  s = re.sub(r"(applicationId\s*=?\s*)[\"'\''][^\"'\'']*[\"'\'']", r"\1\"com.example.kiro_app\"", s)
-                  p.write_text(s, encoding="utf-8")
-                  print("Updated:", p)
-          '
+          if [ -f android/app/build.gradle ]; then
+            awk '{ if ($0 ~ /applicationId/) print "        applicationId \"com.example.kiro_app\""; else print $0 }' android/app/build.gradle > android/app/build.gradle.tmp
+            mv android/app/build.gradle.tmp android/app/build.gradle
+          fi
+          if [ -f android/app/build.gradle.kts ]; then
+            awk '{ if ($0 ~ /applicationId/) print "        applicationId = \"com.example.kiro_app\""; else print $0 }' android/app/build.gradle.kts > android/app/build.gradle.kts.tmp
+            mv android/app/build.gradle.kts.tmp android/app/build.gradle.kts
+          fi
 
       - name: Add Google Services Plugin
         run: |
