@@ -7,7 +7,35 @@ import 'screens/login_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
+  
+  try {
+    // إضافة مهلة 10 ثوانٍ لمنع التعليق إذا كان الإنترنت ضعيفاً
+    await Firebase.initializeApp().timeout(
+      const Duration(seconds: 10),
+      onTimeout: () {
+        throw Exception('انتهت مهلة الاتصال بالسيرفر. تأكد من الإنترنت.');
+      },
+    );
+  } catch (e) {
+    // إذا فشل الاتصال، تظهر هذه الشاشة بدلاً من التعليق
+    runApp(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(20.0),
+            child: Text(
+              'خطأ: $e',
+              style: const TextStyle(color: Colors.red, fontSize: 18),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      ),
+    ));
+    return;
+  }
+  
   runApp(const KiroApp());
 }
 
@@ -37,12 +65,11 @@ class KiroApp extends StatelessWidget {
               body: Center(child: CircularProgressIndicator()),
             );
           }
+          // تم إزالة كلمة const من هنا لحل مشكلة البناء
           if (snapshot.hasData && snapshot.data != null) {
-            // تم إزالة كلمة const من هنا لحل مشكلة Not a constant expression
-            return HomeScreen(); 
+            return HomeScreen();
           }
-          // تم إزالة كلمة const من هنا أيضاً
-          return LoginScreen(); 
+          return LoginScreen();
         },
       ),
     );
