@@ -26,7 +26,7 @@ jobs:
         channel: 'stable'
 
     - name: Generate Android Project files
-      run: flutter create . --platforms=android
+      run: flutter create . --platforms=android --project-name kiro_chat_app
 
     - name: Fix Application ID to match Firebase
       run: |
