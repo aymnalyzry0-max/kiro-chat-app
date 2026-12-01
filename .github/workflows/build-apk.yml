@@ -28,8 +28,21 @@ jobs:
           flutter-version: '3.24.0'
           channel: 'stable'
 
+      - name: Backup google-services.json
+        run: |
+          if [ -f android/app/google-services.json ]; then
+            cp android/app/google-services.json /tmp/google-services.json
+          fi
+
       - name: Generate Android Project files
         run: flutter create . --platforms=android --project-name kiro_chat_app
+
+      - name: Restore google-services.json
+        run: |
+          mkdir -p android/app
+          if [ -f /tmp/google-services.json ]; then
+            cp /tmp/google-services.json android/app/google-services.json
+          fi
 
       - name: Fix Application ID
         run: |
@@ -51,11 +64,16 @@ jobs:
             sed -i '/id("dev.flutter.flutter-plugin-loader")/a \    id("com.google.gms.google-services") version "4.4.2" apply false' android/settings.gradle.kts
           fi
           if [ -f android/app/build.gradle ] && ! grep -q "com.google.gms.google-services" android/app/build.gradle; then
-            printf '\napply plugin: "com.google.gms.google-services"\n' >> android/app/build.gradle
+            sed -i '/id "dev.flutter.flutter-plugin-loader"/a \    id "com.google.gms.google-services"' android/app/build.gradle
           fi
           if [ -f android/app/build.gradle.kts ] && ! grep -q "com.google.gms.google-services" android/app/build.gradle.kts; then
-            printf '\nplugins {\n    id("com.google.gms.google-services")\n}\n' >> android/app/build.gradle.kts
+            sed -i '/id("dev.flutter.flutter-plugin-loader")/a \    id("com.google.gms.google-services")' android/app/build.gradle.kts
           fi
+
+      - name: Verify Firebase Resource Generation
+        run: |
+          ls -la android/app/google-services.json
+          grep "package_name" android/app/google-services.json
 
       - name: Get Flutter dependencies
         run: flutter pub get
