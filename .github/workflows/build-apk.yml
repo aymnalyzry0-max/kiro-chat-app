@@ -5,47 +5,74 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v3
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-    - name: Set up Java
-      uses: actions/setup-java@v3
-      with:
-        distribution: 'zulu'
-        java-version: '17'
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
 
-    - name: Set up Flutter
-      uses: subosito/flutter-action@v2
-      with:
-        flutter-version: '3.24.0'
-        channel: 'stable'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: 'stable'
 
-    - name: Generate Android Project files
-      run: flutter create . --platforms=android --project-name kiro_chat_app
+      - name: Generate Android Project files
+        run: flutter create . --platforms=android --project-name kiro_chat_app
 
-    - name: Fix Application ID and Add Google Services Plugin
-      run: |
-        # تغيير applicationId ليتطابق مع Firebase
-        sed -i 's/applicationId ".*"/applicationId "com.example.kiro_app"/g' android/app/build.gradle
-        
-        # إضافة معرف إضافة Google Services إلى ملف settings.gradle (الطريقة الصحيحة)
-        # نبحث عن سطر "dev.flutter.flutter-plugin-loader" ونضيف السطر الجديد تحته
-        sed -i '/id "dev.flutter.flutter-plugin-loader"/a \        id "com.google.gms.google-services" version "4.4.1" apply false' android/settings.gradle
+      - name: Configure Application ID and Google Services
+        run: |
+          python3 - <<'EOF'
+          import re
+          from pathlib import Path
 
-    - name: Get Flutter dependencies
-      run: flutter pub get
+          package_name = "com.example.kiro_app"
 
-    - name: Build APK
-      run: flutter build apk --release
+          # 1. Update applicationId and apply google-services in android/app/build.gradle
+          for app_gradle in [Path("android/app/build.gradle"), Path("android/app/build.gradle.kts")]:
+              if app_gradle.exists():
+                  text = app_gradle.read_text(encoding="utf-8")
+                  text = re.sub(
+                      r'applicationId\s*=?\s*["\'].*?["\']',
+                      f'applicationId "{package_name}"',
+                      text,
+                  )
+                  if "com.google.gms.google-services" not in text:
+                      if "plugins {" in text:
+                          text = text.replace(
+                              "plugins {",
+                              'plugins {\n    id "com.google.gms.google-services"',
+                              1,
+                          )
+                      else:
+                          text += '\napply plugin: "com.google.gms.google-services"\n'
+                  app_gradle.write_text(text, encoding="utf-8")
 
-    - name: Upload APK to GitHub Releases
-      uses: softprops/action-gh-release@v1
-      with:
-        files: build/app/outputs/flutter-apk/app-release.apk
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 2. Declare google-services plugin in settings.gradle / settings.gradle.kts
+          for settings_file in [Path("android/settings.gradle"), Path("android/settings.gradle.kts")]:
+              if settings_file.exists():
+                  stext = settings_file.read_text(encoding="utf-8")
+                  if "com.google.gms.google-services" not in stext:
+                      if "plugins {" in stext:
+                          stext = stext.replace(
+                              "plugins {",
+                              'plugins {\n    id "com.google.gms.google-services" version "4.4.2" apply false',
+                              1,
+                          )
+                      settings_file.write_text(stext, encoding="utf-8")
+
+          # 3. Fallback if root build.gradle uses buildscript dependencies
+          root_gradle = Path("android/build.gradle")
+          if root_gradle.exists():
+              rtext = root_gradle.read_text(encoding="utf-
