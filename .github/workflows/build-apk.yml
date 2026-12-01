@@ -33,8 +33,16 @@ jobs:
 
       - name: Fix Application ID
         run: |
-          sed -i 's/applicationId "[^"]*"/applicationId "com.example.kiro_app"/g' android/app/build.gradle
-          sed -i 's/applicationId = "[^"]*"/applicationId = "com.example.kiro_app"/g' android/app/build.gradle.kts 2>/dev/null || true
+          python3 -c '
+          import re
+          from pathlib import Path
+          for p in [Path("android/app/build.gradle"), Path("android/app/build.gradle.kts")]:
+              if p.exists():
+                  s = p.read_text(encoding="utf-8")
+                  s = re.sub(r"(applicationId\s*=?\s*)[\"'\''][^\"'\'']*[\"'\'']", r"\1\"com.example.kiro_app\"", s)
+                  p.write_text(s, encoding="utf-8")
+                  print("Updated:", p)
+          '
 
       - name: Add Google Services Plugin
         run: |
