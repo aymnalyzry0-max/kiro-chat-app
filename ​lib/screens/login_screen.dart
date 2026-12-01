@@ -18,7 +18,8 @@ class _LoginScreenState extends State<LoginScreen> {
       await FirebaseAuth.instance.signInAnonymously();
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const HomeScreen()),
+        // تم إزالة كلمة const من هنا لحل مشكلة Not a constant expression
+        MaterialPageRoute(builder: (_) => HomeScreen()), 
       );
     } catch (e) {
       if (!mounted) return;
