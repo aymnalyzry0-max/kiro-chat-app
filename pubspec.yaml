@@ -1,23 +1,27 @@
 name: kiro_app
-description: "تطبيق كيرو · Kiro للمراسلة العربية باستخدام Flutter وFirebase"
-publish_to: "none"
+description: A new Flutter project.
+publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-  sdk: ">=3.2.0 <4.0.0"
-  
+  sdk: '>=3.0.0 <4.0.0'
 
 dependencies:
   flutter:
     sdk: flutter
-  firebase_core: ^3.6.0
-  firebase_auth: ^5.3.1
-  cloud_firestore: ^5.4.4
+  cupertino_icons: ^1.0.6
+  firebase_core: ^2.31.1
+  firebase_auth: ^4.19.7
+  cloud_firestore: ^4.17.5
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^4.0.0
+  flutter_lints: ^3.0.0
 
 flutter:
   uses-material-design: true
+
+  assets:
+    - assets/bg.jpg
+    - assets/icon.png
