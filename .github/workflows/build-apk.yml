@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'رقم الإصدار (مثال: v1.0.0)'
+        description: '(v1.0.0 :مثال) رقم الإصدار'
         required: true
         default: 'v1.0.0'
       build_type:
-        description: 'نوع البناء (release أو debug)'
+        description: '(release أو debug) نوع البناء'
         required: true
         default: 'release'
         type: choice
@@ -39,11 +39,12 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Ensure Android project files exist
+      - name: Generate clean Android v2 project
         run: |
-          if [ ! -d "android" ]; then
-            flutter create . --platforms=android
-          fi
+          cp android/app/google-services.json /tmp/google-services.json
+          rm -rf android
+          flutter create . --platforms=android
+          cp /tmp/google-services.json android/app/google-services.json
 
       - name: Get Flutter dependencies
         run: flutter pub get
@@ -57,11 +58,10 @@ jobs:
           fi
 
       - name: Publish APK to GitHub Releases
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v1
         with:
           tag_name: ${{ github.event.inputs.tag_name }}
           name: Kiro App ${{ github.event.inputs.tag_name }}
           files: |
-            build/app/outputs/flutter-apk/app-release.apk
-            build/app/outputs/flutter-apk/app-debug.apk
-          fail_on_unmatched_files: false
+            build/app/outputs/flutter-apk/app-*.apk
+            
