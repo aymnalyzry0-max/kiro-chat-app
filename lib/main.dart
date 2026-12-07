@@ -7,10 +7,18 @@ import 'screens/login_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  
+
   try {
     // إضافة مهلة 10 ثوانٍ لمنع التعليق إذا كان الإنترنت ضعيفاً
-    await Firebase.initializeApp().timeout(
+    await Firebase.initializeApp(
+      options: const FirebaseOptions(
+        apiKey: 'AIzaSyBZ71rHskTpH7O5fPGHh3CPsFc7ICZBjqI',
+        appId: '1:125788220549:android:7913704ef3ab193a680dec',
+        messagingSenderId: '125788220549',
+        projectId: 'kiro-c5e5a',
+        storageBucket: 'kiro-c5e5a.firebasestorage.app',
+      ),
+    ).timeout(
       const Duration(seconds: 10),
       onTimeout: () {
         throw Exception('انتهت مهلة الاتصال بالسيرفر. تأكد من الإنترنت.');
@@ -35,7 +43,7 @@ Future<void> main() async {
     ));
     return;
   }
-  
+
   runApp(const KiroApp());
 }
 
