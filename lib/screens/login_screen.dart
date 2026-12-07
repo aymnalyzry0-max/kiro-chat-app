@@ -93,7 +93,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               : const Text(
                                   'دخول سريع',
                                   style: TextStyle(
-                                    fontSize: 18, 
+                                    fontSize: 18,
                                     color: Colors.white,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -103,8 +103,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     ],
                   ),
                 ),
-                
-                // ✨ قسم اسم المطور والتواصل ✨
+
+                // قسم اسم المطور والتواصل
                 Padding(
                   padding: const EdgeInsets.only(top: 20.0, bottom: 20.0),
                   child: Column(
@@ -112,10 +112,16 @@ class _LoginScreenState extends State<LoginScreen> {
                       const Text(
                         'تم التطوير بواسطة: Ayman Al-aizari',
                         style: TextStyle(
-                          color: Colors.white, 
-                          fontSize: 15, 
+                          color: Colors.white,
+                          fontSize: 15,
                           fontWeight: FontWeight.bold,
-                          shadows: [Shadow(color: Colors.black, blurRadius: 5, offset: Offset(0, 2))],
+                          shadows: [
+                            Shadow(
+                              color: Colors.black,
+                              blurRadius: 5,
+                              offset: Offset(0, 2),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -127,10 +133,16 @@ class _LoginScreenState extends State<LoginScreen> {
                           Text(
                             'واتساب: 775323931',
                             style: TextStyle(
-                              color: Colors.white, 
+                              color: Colors.white,
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
-                              shadows: [Shadow(color: Colors.black, blurRadius: 5, offset: Offset(0, 2))],
+                              shadows: [
+                                Shadow(
+                                  color: Colors.black,
+                                  blurRadius: 5,
+                                  offset: Offset(0, 2),
+                                ),
+                              ],
                             ),
                           ),
                         ],
