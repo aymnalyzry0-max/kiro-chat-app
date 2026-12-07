@@ -16,7 +16,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify google-services.json exists before build
+      - name: Verify google-services.json exists
         run: |
           if [ ! -f "android/app/google-services.json" ]; then
             echo "❌ ERROR: android/app/google-services.json is missing!"
@@ -35,26 +35,23 @@ jobs:
           flutter-version: '3.24.0'
           channel: 'stable'
 
-      - name: Generate Android Project and Fix Package Name
+      # الخطوة الأهم: مسح أي مجلد أندرويد قديم لإنشاء واحد جديد بالاسم الصحيح
+      - name: Force Clean Android Directory
         run: |
-          # 1. إنشاء مشروع أندرويد إذا لم يكن موجوداً
-          if [ ! -f "android/app/build.gradle" ] && [ ! -f "android/app/build.gradle.kts" ]; then
-            flutter create . --platforms=android --project-name kiro_chat_app --org com.example
-          fi
+          rm -rf android
+          # إنشاء المشروع مباشرة باسم الحزمة المطلوب (com.example.kiro_app)
+          flutter create . --platforms=android --project-name kiro_app --org com.example
           
-          # 2. إجبار اسم الحزمة على مطابقة Firebase
+      - name: Add Firebase Plugin to Gradle
+        run: |
+          # إضافة البرنامج المساعد لـ Firebase في الملفات التي تم إنشاؤها حديثاً
           if [ -f android/app/build.gradle ]; then
-            sed -i 's/applicationId "com.example.kiro_chat_app"/applicationId "com.example.kiro_app"/g' android/app/build.gradle
-            sed -i 's/namespace "com.example.kiro_chat_app"/namespace "com.example.kiro_app"/g' android/app/build.gradle
             sed -i '/dev.flutter.flutter-gradle-plugin/a \    id "com.google.gms.google-services"' android/app/build.gradle
           fi
-          
           if [ -f android/app/build.gradle.kts ]; then
-            sed -i 's/applicationId = "com.example.kiro_chat_app"/applicationId = "com.example.kiro_app"/g' android/app/build.gradle.kts
-            sed -i 's/namespace = "com.example.kiro_chat_app"/namespace = "com.example.kiro_app"/g' android/app/build.gradle.kts
             sed -i '/dev.flutter.flutter-gradle-plugin/a \    id("com.google.gms.google-services")' android/app/build.gradle.kts
           fi
-
+          
           if [ -f android/settings.gradle ]; then
             sed -i '/dev.flutter.flutter-plugin-loader/a \    id "com.google.gms.google-services" version "4.4.2" apply false' android/settings.gradle
           fi
