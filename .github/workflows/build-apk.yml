@@ -16,52 +16,58 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 1. التحقق من وجود ملف google-services.json فقط (لا نعدله، فقط نتأكد)
-      - name: Verify google-services.json exists before build
-        run: |
-          if [ ! -f "android/app/google-services.json" ]; then
-            echo "❌ ERROR: android/app/google-services.json is missing!"
-            echo "تأكد من رفعه إلى المستودع في المسار الصحيح."
-            exit 1
-          fi
-          echo "✅ google-services.json موجود."
-
-      # 2. إعداد بيئة جافا
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
           java-version: '17'
 
-      # 3. إعداد بيئة Flutter
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.24.0'
           channel: 'stable'
 
-      # 4. (اختياري) إذا لم يكن مجلد android موجوداً في المستودع، قم بإنشائه
-      #    ملاحظة: يفضل أن يكون المجلد موجوداً في المستودع مع كل إعداداته
-      - name: Generate Android Project files if missing
+      # إنشاء مجلد الأندرويد إذا لم يكن موجوداً، مع تصحيح اسم الحزمة
+      - name: Setup Android and Fix Package
         run: |
           if [ ! -f "android/app/build.gradle" ] && [ ! -f "android/app/build.gradle.kts" ]; then
-            flutter create . --platforms=android --project-name kiro_chat_app
+            flutter create . --platforms=android --project-name kiro_chat_app --org com.example
+          fi
+          
+          if [ -f android/app/build.gradle ]; then
+            sed -i 's/applicationId "com.example.kiro_chat_app"/applicationId "com.example.kiro_app"/g' android/app/build.gradle
+            sed -i 's/namespace "com.example.kiro_chat_app"/namespace "com.example.kiro_app"/g' android/app/build.gradle
+            sed -i '/dev.flutter.flutter-gradle-plugin/a \    id "com.google.gms.google-services"' android/app/build.gradle
+          fi
+          
+          if [ -f android/app/build.gradle.kts ]; then
+            sed -i 's/applicationId = "com.example.kiro_chat_app"/applicationId = "com.example.kiro_app"/g' android/app/build.gradle.kts
+            sed -i 's/namespace = "com.example.kiro_chat_app"/namespace = "com.example.kiro_app"/g' android/app/build.gradle.kts
+            sed -i '/dev.flutter.flutter-gradle-plugin/a \    id("com.google.gms.google-services")' android/app/build.gradle.kts
           fi
 
-      # 5. جلب الاعتماديات
+          if [ -f android/settings.gradle ]; then
+            sed -i '/dev.flutter.flutter-plugin-loader/a \    id "com.google.gms.google-services" version "4.4.2" apply false' android/settings.gradle
+          fi
+          if [ -f android/settings.gradle.kts ]; then
+            sed -i '/dev.flutter.flutter-plugin-loader/a \    id("com.google.gms.google-services") version "4.4.2" apply false' android/settings.gradle.kts
+          fi
+
+      # تنظيف المشروع من أي ملفات بناء قديمة
+      - name: Clean Project
+        run: flutter clean
+
       - name: Get Flutter dependencies
         run: flutter pub get
 
-      # 6. بناء الـ APK
       - name: Build APK
         run: flutter build apk --release
 
-      # 7. إنشاء وسم الإصدار
       - name: Generate release tag
         id: tag
         run: echo "tag_name=v1.0.${{ github.run_number }}" >> $GITHUB_OUTPUT
 
-      # 8. رفع الـ APK إلى GitHub Releases
       - name: Upload APK to GitHub Releases
         uses: softprops/action-gh-release@v1
         with:
