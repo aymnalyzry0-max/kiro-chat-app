@@ -3,6 +3,7 @@ import 'chats_screen.dart';
 import 'groups_screen.dart';
 import 'friends_screen.dart';
 import 'calls_screen.dart';
+import 'settings_screen.dart';
 import 'login_screen.dart';
 
 class MainShell extends StatefulWidget {
@@ -21,7 +22,7 @@ class _MainShellState extends State<MainShell> {
     GroupsScreen(),
     FriendsScreen(),
     CallsScreen(),
-    Center(child: Text('الاعدادات - قريباً', style: TextStyle(color: Colors.white))),
+    SettingsScreen(),
   ];
 
   @override
