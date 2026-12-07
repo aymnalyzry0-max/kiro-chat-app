@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'chats_screen.dart';
+import 'groups_screen.dart';
 import 'login_screen.dart';
 
 class MainShell extends StatefulWidget {
@@ -15,7 +16,7 @@ class _MainShellState extends State<MainShell> {
 
   final List<Widget> _pages = const [
     ChatsScreen(),
-    Center(child: Text('القروبات - قريباً', style: TextStyle(color: Colors.white))),
+    GroupsScreen(),
     Center(child: Text('الأصدقاء - قريباً', style: TextStyle(color: Colors.white))),
     Center(child: Text('المكالمات - قريباً', style: TextStyle(color: Colors.white))),
     Center(child: Text('الاعدادات - قريباً', style: TextStyle(color: Colors.white))),
