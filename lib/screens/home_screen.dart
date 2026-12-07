@@ -549,10 +549,18 @@ class _HomeScreenState extends State<HomeScreen> {
           hintText: 'بحث في الأصدقاء والمحادثات...',
           hintStyle: const TextStyle(color: _textSecondary, fontSize: 13.5),
           prefixIcon: const Icon(Icons.search_rounded, color: _goldPrimary),
-          suffixIcon: IconButton(
-            icon: const Icon(Icons.copy_rounded, color: _goldPrimary),
-            onPressed: _copyKiroId,
-          ),
+          suffixIcon: _searchQuery.isNotEmpty
+              ? IconButton(
+                  icon: const Icon(Icons.close_rounded, color: _goldPrimary),
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() => _searchQuery = '');
+                  },
+                )
+              : IconButton(
+                  icon: const Icon(Icons.copy_rounded, color: _goldPrimary),
+                  onPressed: _copyKiroId,
+                ),
           border: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(vertical: 14),
         ),
@@ -616,7 +624,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         const SizedBox(height: 10),
-        StreamBuilder<QuerySnapshot>>(
+        StreamBuilder<QuerySnapshot>(
           stream: FirebaseFirestore.instance
               .collection('users')
               .doc(uid)
@@ -626,7 +634,7 @@ class _HomeScreenState extends State<HomeScreen> {
           builder: (context, snapshot) {
             final docs = (snapshot.data?.docs ?? []).where((doc) {
               if (_searchQuery.isEmpty) return true;
-              final d = doc.data();
+              final d = doc.data() as Map<String, dynamic>? ?? {};
               return (d['name'] ?? '').toString().contains(_searchQuery) ||
                   (d['kiroId'] ?? '')
                       .toString()
@@ -657,7 +665,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 itemCount: docs.length,
                 separatorBuilder: (_, __) => const SizedBox(width: 12),
                 itemBuilder: (context, index) {
-                  final d = docs[index].data();
+                  final d = docs[index].data() as Map<String, dynamic>? ?? {};
                   final name = (d['name'] ?? 'صديق').toString();
                   final kiroId = (d['kiroId'] ?? '#KR-000000').toString();
                   final chatId = (d['chatId'] ??
@@ -718,14 +726,14 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         const SizedBox(height: 10),
-        StreamBuilder<QuerySnapshot>>(
+        StreamBuilder<QuerySnapshot>(
           stream: FirebaseFirestore.instance
               .collection('chats')
               .where('participants', arrayContains: currentUid)
               .snapshots(),
           builder: (context, snapshot) {
             final docs = (snapshot.data?.docs ?? []).where((doc) {
-              final d = doc.data();
+              final d = doc.data() as Map<String, dynamic>? ?? {};
               if (groupsOnly && d['isGroup'] != true) return false;
               if (_searchQuery.isEmpty) return true;
               return (d['title'] ?? '').toString().contains(_searchQuery);
@@ -751,7 +759,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
             return Column(
               children: docs.map((doc) {
-                final data = doc.data();
+                final data = doc.data() as Map<String, dynamic>? ?? {};
                 final title = (data['title'] ?? 'محادثة').toString();
                 final isGroup = data['isGroup'] == true;
                 final lastMessage = (data['lastMessage'] ?? '').toString();
@@ -835,68 +843,4 @@ class _HomeScreenState extends State<HomeScreen> {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: List.generate(items.length, (index) {
-              final bool isSelected = _selectedIndex == index;
-              return Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    if (index == 4) {
-                      _showMoreMenu();
-                    } else {
-                      setState(() => _selectedIndex = index);
-                    }
-                  },
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    padding: const EdgeInsets.symmetric(vertical: 7),
-                    decoration: BoxDecoration(
-                      gradient: isSelected
-                          ? const LinearGradient(
-                              colors: [_goldLight, _goldPrimary],
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                            )
-                          : null,
-                      color: isSelected ? null : _cardDark,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: isSelected
-                            ? _goldLight
-                            : _goldPrimary.withOpacity(0.25),
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          items[index]['icon'] as IconData,
-                          size: 22,
-                          color: isSelected ? _bgDark : _goldLight,
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          items[index]['label'] as String,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight:
-                                isSelected ? FontWeight.w800 : FontWeight.w500,
-                            color: isSelected ? _bgDark : Colors.white,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            }),
-          ),
-        ),
-      ),
-    );
-  }
-}
+          padding
