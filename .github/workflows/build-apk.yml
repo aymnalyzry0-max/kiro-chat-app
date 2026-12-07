@@ -16,13 +16,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify google-services.json exists
-        run: |
-          if [ ! -f "android/app/google-services.json" ]; then
-            echo "❌ ERROR: android/app/google-services.json is missing!"
-            exit 1
-          fi
-
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -35,23 +28,34 @@ jobs:
           flutter-version: '3.24.0'
           channel: 'stable'
 
-      # الخطوة الأهم: مسح أي مجلد أندرويد قديم لإنشاء واحد جديد بالاسم الصحيح
       - name: Force Clean Android Directory
         run: |
           rm -rf android
-          # إنشاء المشروع مباشرة باسم الحزمة المطلوب (com.example.kiro_app)
           flutter create . --platforms=android --project-name kiro_app --org com.example
-          
+
+      - name: Create and Verify google-services.json
+        run: |
+          mkdir -p android/app
+          if [ -n "${{ secrets.GOOGLE_SERVICES_JSON }}" ]; then
+            cat << 'EOF' > android/app/google-services.json
+          ${{ secrets.GOOGLE_SERVICES_JSON }}
+          EOF
+          fi
+
+          if [ ! -f "android/app/google-services.json" ]; then
+            echo "❌ ERROR: android/app/google-services.json is missing! Add GOOGLE_SERVICES_JSON secret or file."
+            exit 1
+          fi
+
       - name: Add Firebase Plugin to Gradle
         run: |
-          # إضافة البرنامج المساعد لـ Firebase في الملفات التي تم إنشاؤها حديثاً
           if [ -f android/app/build.gradle ]; then
             sed -i '/dev.flutter.flutter-gradle-plugin/a \    id "com.google.gms.google-services"' android/app/build.gradle
           fi
           if [ -f android/app/build.gradle.kts ]; then
             sed -i '/dev.flutter.flutter-gradle-plugin/a \    id("com.google.gms.google-services")' android/app/build.gradle.kts
           fi
-          
+
           if [ -f android/settings.gradle ]; then
             sed -i '/dev.flutter.flutter-plugin-loader/a \    id "com.google.gms.google-services" version "4.4.2" apply false' android/settings.gradle
           fi
