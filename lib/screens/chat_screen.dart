@@ -437,7 +437,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<DocumentSnapshot>>(
+    return StreamBuilder<DocumentSnapshot>(
       stream: _chatDocRef.snapshots(),
       builder: (context, chatSnap) {
         final chatData = chatSnap.data?.data() ?? {};
@@ -464,7 +464,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 if (isGroup) _buildGroupStoriesBar(canManageStories: canManage),
                 Expanded(
                   child: Stack(children: [
-                    StreamBuilder<QuerySnapshot>>(
+                    StreamBuilder<QuerySnapshot>(
                       stream: _messagesRef.orderBy('createdAt', descending: false).snapshots(),
                       builder: (context, snapshot) {
                         final docs = snapshot.data?.docs ?? [];
