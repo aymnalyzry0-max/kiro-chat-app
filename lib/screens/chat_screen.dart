@@ -47,13 +47,13 @@ class _ChatScreenState extends State<ChatScreen> {
     return 'مستخدم كيرو';
   }
 
-  DocumentReference> get _chatDocRef =>
+  DocumentReference get _chatDocRef =>
       FirebaseFirestore.instance.collection('chats').doc(widget.chatId);
 
-  CollectionReference> get _messagesRef =>
+  CollectionReference get _messagesRef =>
       _chatDocRef.collection('messages');
 
-  CollectionReference> get _storiesRef =>
+  CollectionReference get _storiesRef =>
       _chatDocRef.collection('stories');
 
   @override
@@ -122,7 +122,7 @@ class _ChatScreenState extends State<ChatScreen> {
       final batch = FirebaseFirestore.instance.batch();
       bool has = false;
       for (final doc in snap.docs) {
-        final d = doc.data();
+        final d = doc.data() as Map<String, dynamic>; // Added cast
         if ((d['senderId'] ?? '').toString() != _currentUid && d['read'] != true) {
           batch.update(doc.reference, {
             'delivered': true,
@@ -381,7 +381,7 @@ class _ChatScreenState extends State<ChatScreen> {
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
     } else {
-      final l = rem.docs.first.data();
+      final l = rem.docs.first.data() as Map<String, dynamic>; // Added cast
       await _chatDocRef.set({
         'lastMessage': (l['text'] ?? '').toString(),
         'lastMessageType': (l['type'] ?? 'text').toString(),
@@ -421,7 +421,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 : ListView.builder(
                     itemCount: chatsSnap.docs.length,
                     itemBuilder: (_, i) {
-                      final d = chatsSnap.docs[i].data();
+                      final d = chatsSnap.docs[i].data() as Map<String, dynamic>; // Added cast
                       final title = (d['title'] ?? 'محادثة').toString();
                       final id = chatsSnap.docs[i].id;
                       final isCur = id == widget.chatId;
@@ -812,4 +812,263 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
     );
   }
-}
+
+  // ==========================================
+  // دالة البناء (Build Method) التي كانت ناقصة
+  // ==========================================
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: _bgDark,
+        appBar: AppBar(
+          backgroundColor: _surfaceDark,
+          elevation: 0,
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.peerName,
+                style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              if (widget.peerIdLabel.isNotEmpty)
+                Text(
+                  widget.peerIdLabel,
+                  style: const TextStyle(color: _textSecondary, fontSize: 12),
+                ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.brush_rounded, color: _goldLight),
+              onPressed: _bgSheet,
+              tooltip: 'الخلفية',
+            ),
+            IconButton(
+              icon: const Icon(Icons.auto_stories_rounded, color: _goldLight),
+              onPressed: _addStory,
+              tooltip: 'إضافة هستوري',
+            ),
+          ],
+        ),
+        body: Stack(
+          children: [
+            // هنا يمكنك إضافة الخلفية المخصصة إذا أردت
+            // Container(decoration: BoxDecoration(image: ...)),
+            
+            Column(
+              children: [
+                // شريط الهستوري (Stories)
+                SizedBox(
+                  height: 90,
+                  child: StreamBuilder<QuerySnapshot>(
+                    stream: _storiesRef.orderBy('createdAt', descending: true).snapshots(),
+                    builder: (context, snapshot) {
+                      if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                        return const SizedBox.shrink();
+                      }
+                      return ListView.builder(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                        itemCount: snapshot.data!.docs.length,
+                        itemBuilder: (context, index) {
+                          final doc = snapshot.data!.docs[index];
+                          final data = doc.data() as Map<String, dynamic>;
+                          final author = (data['authorName'] ?? 'عضو').toString();
+                          return GestureDetector(
+                            onTap: () => _viewStory(
+                              id: doc.id,
+                              data: data,
+                              canManage: true, // يمكنك تعديل هذا حسب الصلاحيات
+                            ),
+                            child: Container(
+                              margin: const EdgeInsets.only(left: 8),
+                              width: 60,
+                              child: Column(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 24,
+                                    backgroundColor: _goldPrimary,
+                                    child: CircleAvatar(
+                                      radius: 22,
+                                      backgroundColor: _surfaceElevated,
+                                      child: Text(
+                                        author.substring(0, 1).toUpperCase(),
+                                        style: const TextStyle(color: _goldLight, fontWeight: FontWeight.bold),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    author,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: Colors.white, fontSize: 10),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+                
+                // قائمة الرسائل
+                Expanded(
+                  child: StreamBuilder<QuerySnapshot>(
+                    stream: _messagesRef.orderBy('createdAt', descending: false).snapshots(),
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return const Center(child: CircularProgressIndicator(color: _goldPrimary));
+                      }
+                      if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                        return const Center(
+                          child: Text(
+                            'ابدأ المحادثة الآن...',
+                            style: TextStyle(color: _textSecondary),
+                          ),
+                        );
+                      }
+
+                      final docs = snapshot.data!.docs;
+
+                      return ListView.builder(
+                        controller: _scrollController,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        itemCount: docs.length,
+                        itemBuilder: (context, index) {
+                          final doc = docs[index];
+                          final data = doc.data() as Map<String, dynamic>;
+                          final isMe = (data['senderId'] ?? '') == _currentUid;
+                          final text = (data['text'] ?? '').toString();
+                          final time = _time(data['createdAt']);
+                          
+                          // ربط المفتاح للرسالة لاستخدامه في الاقتباس (Reply)
+                          _messageKeys[doc.id] = GlobalKey();
+
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Row(
+                              mainAxisAlignment: isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
+                              children: [
+                                Container(
+                                  constraints: BoxConstraints(
+                                    maxWidth: MediaQuery.of(context).size.width * 0.75,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                  decoration: BoxDecoration(
+                                    color: isMe ? _surfaceElevated : _surfaceDark,
+                                    borderRadius: BorderRadius.only(
+                                      topLeft: const Radius.circular(16),
+                                      topRight: const Radius.circular(16),
+                                      bottomLeft: isMe ? const Radius.circular(16) : Radius.zero,
+                                      bottomRight: isMe ? Radius.zero : const Radius.circular(16),
+                                    ),
+                                    border: Border.all(
+                                      color: isMe ? _goldPrimary.withValues(alpha: 0.5) : _borderGold,
+                                      width: 1,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      // عرض الاقتباس إن وجد
+                                      if ((data['replyToId'] ?? '').toString().isNotEmpty)
+                                        Container(
+                                          margin: const EdgeInsets.only(bottom: 6),
+                                          padding: const EdgeInsets.all(6),
+                                          decoration: BoxDecoration(
+                                            color: _bgDark,
+                                            borderRadius: BorderRadius.circular(8),
+                                            border: Border(
+                                              right: BorderSide(color: _goldPrimary, width: 3),
+                                            ),
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                (data['replyToSender'] ?? '').toString(),
+                                                style: const TextStyle(color: _goldLight, fontSize: 10, fontWeight: FontWeight.bold),
+                                              ),
+                                              Text(
+                                                (data['replyToText'] ?? '').toString(),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(color: _textSecondary, fontSize: 11),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      
+                                      // نص الرسالة
+                                      Text(
+                                        text,
+                                        style: const TextStyle(color: Colors.white, fontSize: 14),
+                                      ),
+                                      
+                                      // وقت الرسالة
+                                      const SizedBox(height: 4),
+                                      Align(
+                                        alignment: Alignment.bottomLeft,
+                                        child: Text(
+                                          time,
+                                          style: const TextStyle(color: _textSecondary, fontSize: 10),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+                
+                // شريط الكتابة (Reply Preview)
+                if (_replyingTo != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    color: _surfaceElevated,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'الرد على ${_replyingTo!['senderName'] ?? 'مستخدم'}',
+                                style: const TextStyle(color: _goldLight, fontSize: 12, fontWeight: FontWeight.bold),
+                              ),
+                              Text(
+                                (_replyingTo!['text'] ?? '').toString(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: _textSecondary, fontSize: 12),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, color: Colors.redAccent, size: 20),
+                          onPressed: () => setState(() => _replyingTo = null),
+                        ),
+                      ],
+                    ),
+                  ),
+                
+                // حقل الإدخال
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: const BoxDecoration(
+                    color: _surfaceDark,
+                    border: Border(top: BorderSide(color: _borderGold)),
+                  ),
+                  child: Row(
+                    children:
