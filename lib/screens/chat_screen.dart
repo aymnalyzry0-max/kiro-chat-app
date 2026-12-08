@@ -1,7 +1,21 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+
+// =====================================================================
+// هذا الجزء هو "الحل السحري" الذي يجعل الكود يعمل على إصدارات Flutter القديمة والجديدة
+// =====================================================================
+extension ColorWithValuesExt on Color {
+  Color withValues({double? alpha, double? red, double? green, double? blue}) {
+    final r = red == null ? this.red : (255 * red).round();
+    final g = green == null ? this.green : (255 * green).round();
+    final b = blue == null ? this.blue : (255 * blue).round();
+    return Color.fromRGBO(r, g, b, alpha ?? opacity);
+  }
+}
+// =====================================================================
 
 class ChatScreen extends StatefulWidget {
   final String chatId;
@@ -122,7 +136,7 @@ class _ChatScreenState extends State<ChatScreen> {
       final batch = FirebaseFirestore.instance.batch();
       bool has = false;
       for (final doc in snap.docs) {
-        final d = doc.data() as Map<String, dynamic>; // Added cast
+        final d = doc.data() as Map<String, dynamic>;
         if ((d['senderId'] ?? '').toString() != _currentUid && d['read'] != true) {
           batch.update(doc.reference, {
             'delivered': true,
@@ -381,7 +395,7 @@ class _ChatScreenState extends State<ChatScreen> {
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
     } else {
-      final l = rem.docs.first.data() as Map<String, dynamic>; // Added cast
+      final l = rem.docs.first.data() as Map<String, dynamic>;
       await _chatDocRef.set({
         'lastMessage': (l['text'] ?? '').toString(),
         'lastMessageType': (l['type'] ?? 'text').toString(),
@@ -421,7 +435,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 : ListView.builder(
                     itemCount: chatsSnap.docs.length,
                     itemBuilder: (_, i) {
-                      final d = chatsSnap.docs[i].data() as Map<String, dynamic>; // Added cast
+                      final d = chatsSnap.docs[i].data() as Map<String, dynamic>;
                       final title = (d['title'] ?? 'محادثة').toString();
                       final id = chatsSnap.docs[i].id;
                       final isCur = id == widget.chatId;
@@ -813,9 +827,6 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  // ==========================================
-  // دالة البناء (Build Method) التي كانت ناقصة
-  // ==========================================
   @override
   Widget build(BuildContext context) {
     return Directionality(
@@ -854,9 +865,6 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
         body: Stack(
           children: [
-            // هنا يمكنك إضافة الخلفية المخصصة إذا أردت
-            // Container(decoration: BoxDecoration(image: ...)),
-            
             Column(
               children: [
                 // شريط الهستوري (Stories)
@@ -880,7 +888,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             onTap: () => _viewStory(
                               id: doc.id,
                               data: data,
-                              canManage: true, // يمكنك تعديل هذا حسب الصلاحيات
+                              canManage: true, 
                             ),
                             child: Container(
                               margin: const EdgeInsets.only(left: 8),
@@ -946,7 +954,6 @@ class _ChatScreenState extends State<ChatScreen> {
                           final text = (data['text'] ?? '').toString();
                           final time = _time(data['createdAt']);
                           
-                          // ربط المفتاح للرسالة لاستخدامه في الاقتباس (Reply)
                           _messageKeys[doc.id] = GlobalKey();
 
                           return Padding(
@@ -975,7 +982,6 @@ class _ChatScreenState extends State<ChatScreen> {
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      // عرض الاقتباس إن وجد
                                       if ((data['replyToId'] ?? '').toString().isNotEmpty)
                                         Container(
                                           margin: const EdgeInsets.only(bottom: 6),
@@ -983,7 +989,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                           decoration: BoxDecoration(
                                             color: _bgDark,
                                             borderRadius: BorderRadius.circular(8),
-                                            border: Border(
+                                            border: const Border(
                                               right: BorderSide(color: _goldPrimary, width: 3),
                                             ),
                                           ),
@@ -1004,13 +1010,11 @@ class _ChatScreenState extends State<ChatScreen> {
                                           ),
                                         ),
                                       
-                                      // نص الرسالة
                                       Text(
                                         text,
                                         style: const TextStyle(color: Colors.white, fontSize: 14),
                                       ),
                                       
-                                      // وقت الرسالة
                                       const SizedBox(height: 4),
                                       Align(
                                         alignment: Alignment.bottomLeft,
@@ -1068,7 +1072,4 @@ class _ChatScreenState extends State<ChatScreen> {
                   padding: const EdgeInsets.all(10),
                   decoration: const BoxDecoration(
                     color: _surfaceDark,
-                    border: Border(top: BorderSide(color: _borderGold)),
-                  ),
-                  child: Row(
-                    children:
+                    border: Border(top: BorderSide(color: _border
