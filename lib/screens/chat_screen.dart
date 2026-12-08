@@ -5,7 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 // =====================================================================
-// هذا الجزء هو "الحل السحري" الذي يجعل الكود يعمل على إصدارات Flutter القديمة والجديدة
+// هذا الامتداد يجعل الدالة withValues تعمل على الإصدارات القديمة أيضاً
 // =====================================================================
 extension ColorWithValuesExt on Color {
   Color withValues({double? alpha, double? red, double? green, double? blue}) {
@@ -888,7 +888,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             onTap: () => _viewStory(
                               id: doc.id,
                               data: data,
-                              canManage: true, 
+                              canManage: true,
                             ),
                             child: Container(
                               margin: const EdgeInsets.only(left: 8),
@@ -1065,11 +1065,3 @@ class _ChatScreenState extends State<ChatScreen> {
                         ),
                       ],
                     ),
-                  ),
-                
-                // حقل الإدخال
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: const BoxDecoration(
-                    color: _surfaceDark,
-                    border: Border(top: BorderSide(color: _border
