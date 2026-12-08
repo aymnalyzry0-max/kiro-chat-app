@@ -38,9 +38,9 @@ class _ChatScreenState extends State<ChatScreen> {
     return 'مستخدم كيرو';
   }
 
-  DocumentReference<Map<String, dynamic>> get _chatDocRef => FirebaseFirestore.instance.collection('chats').doc(widget.chatId);
-  CollectionReference<Map<String, dynamic>> get _messagesRef => _chatDocRef.collection('messages');
-  CollectionReference<Map<String, dynamic>> get _storiesRef => _chatDocRef.collection('stories');
+  DocumentReference> get _chatDocRef => FirebaseFirestore.instance.collection('chats').doc(widget.chatId);
+  CollectionReference> get _messagesRef => _chatDocRef.collection('messages');
+  CollectionReference> get _storiesRef => _chatDocRef.collection('stories');
 
   @override
   void initState() {
@@ -311,7 +311,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final newMemberCodeController = TextEditingController();
     showModalBottomSheet(
       context: context, isScrollControlled: true, backgroundColor: _surfaceDark, shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      builder: (ctx) => StreamBuilder<DocumentSnapshot>>(
         stream: _chatDocRef.snapshots(),
         builder: (ctx, snap) {
           final live = snap.data?.data() ?? chatData;
@@ -355,7 +355,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Widget _buildGroupStoriesBar({required bool canManageStories}) {
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+    return StreamBuilder<QuerySnapshot>>(
       stream: _storiesRef.orderBy('createdAt', descending: true).snapshots(),
       builder: (context, snapshot) {
         final docs = snapshot.data?.docs ?? [];
@@ -437,7 +437,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+    return StreamBuilder<DocumentSnapshot>>(
       stream: _chatDocRef.snapshots(),
       builder: (context, chatSnap) {
         final chatData = chatSnap.data?.data() ?? {};
@@ -464,7 +464,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 if (isGroup) _buildGroupStoriesBar(canManageStories: canManage),
                 Expanded(
                   child: Stack(children: [
-                    StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                    StreamBuilder<QuerySnapshot>>(
                       stream: _messagesRef.orderBy('createdAt', descending: false).snapshots(),
                       builder: (context, snapshot) {
                         final docs = snapshot.data?.docs ?? [];
