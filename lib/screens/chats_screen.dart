@@ -19,58 +19,47 @@ class ChatScreen extends StatefulWidget {
 }
 
 class _ChatScreenState extends State<ChatScreen> {
-  final TextEditingController _messageController = TextEditingController();
-  bool _isSending = false;
+  final TextEditingController _msgController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
 
   static const Color _bgDark = Color(0xFF0B0C10);
   static const Color _cardDark = Color(0xFF151821);
-  static const Color _cardBorder = Color(0xFF262B38);
   static const Color _goldPrimary = Color(0xFFE5B84B);
   static const Color _goldLight = Color(0xFFFFDF85);
   static const Color _textSecondary = Color(0xFF9AA3B2);
 
   Future<void> _sendMessage() async {
+    final text = _msgController.text.trim();
     final user = FirebaseAuth.instance.currentUser;
-    final text = _messageController.text.trim();
-    if (user == null || text.isEmpty || _isSending) return;
+    if (text.isEmpty || user == null) return;
 
-    setState(() => _isSending = true);
-    _messageController.clear();
+    _msgController.clear();
 
-    try {
-      final chatRef =
-          FirebaseFirestore.instance.collection('chats').doc(widget.chatId);
+    final chatRef =
+        FirebaseFirestore.instance.collection('chats').doc(widget.chatId);
 
-      await chatRef.collection('messages').add({
-        'text': text,
-        'senderId': user.uid,
-        'senderName': user.displayName?.trim().isNotEmpty == true
-            ? user.displayName!.trim()
-            : 'مستخدم كيرو',
-        'createdAt': FieldValue.serverTimestamp(),
-      });
+    await chatRef.collection('messages').add({
+      'text': text,
+      'senderId': user.uid,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
 
-      await chatRef.set({
-        'lastMessage': text,
-        'updatedAt': FieldValue.serverTimestamp(),
-        'participants': FieldValue.arrayUnion([user.uid]),
-      }, SetOptions(merge: true));
-    } finally {
-      if (mounted) {
-        setState(() => _isSending = false);
-      }
-    }
+    await chatRef.set({
+      'lastMessage': text,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
   }
 
   @override
   void dispose() {
-    _messageController.dispose();
+    _msgController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+    final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -78,8 +67,7 @@ class _ChatScreenState extends State<ChatScreen> {
         backgroundColor: _bgDark,
         appBar: AppBar(
           backgroundColor: _cardDark,
-          foregroundColor: _goldLight,
-          elevation: 0,
+          iconTheme: const IconThemeData(color: _goldLight),
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -93,10 +81,7 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
               Text(
                 widget.peerIdLabel,
-                style: const TextStyle(
-                  color: _goldPrimary,
-                  fontSize: 12,
-                ),
+                style: const TextStyle(color: _goldPrimary, fontSize: 12),
               ),
             ],
           ),
@@ -104,7 +89,7 @@ class _ChatScreenState extends State<ChatScreen> {
         body: Column(
           children: [
             Expanded(
-              child: StreamBuilder<QuerySnapshot>>(
+              child: StreamBuilder<QuerySnapshot>(
                 stream: FirebaseFirestore.instance
                     .collection('chats')
                     .doc(widget.chatId)
@@ -112,57 +97,48 @@ class _ChatScreenState extends State<ChatScreen> {
                     .orderBy('createdAt', descending: true)
                     .snapshots(),
                 builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(
-                      child: CircularProgressIndicator(color: _goldPrimary),
-                    );
-                  }
-
                   final docs = snapshot.data?.docs ?? [];
                   if (docs.isEmpty) {
                     return const Center(
                       child: Text(
-                        'لا توجد رسائل بعد. ابدأ المراسلة الآن.',
-                        style: TextStyle(color: _textSecondary, fontSize: 13.5),
+                        'ابدأ المحادثة الآن...',
+                        style: TextStyle(color: _textSecondary),
                       ),
                     );
                   }
 
                   return ListView.builder(
+                    controller: _scrollController,
                     reverse: true,
                     padding: const EdgeInsets.all(14),
                     itemCount: docs.length,
                     itemBuilder: (context, index) {
-                      final data = docs[index].data();
+                      final data =
+                          docs[index].data() as Map<String, dynamic>? ?? {};
                       final text = (data['text'] ?? '').toString();
-                      final senderId = (data['senderId'] ?? '').toString();
-                      final isMe = currentUid != null && senderId == currentUid;
+                      final isMe = data['senderId'] == currentUid;
 
                       return Align(
                         alignment: isMe
                             ? Alignment.centerRight
                             : Alignment.centerLeft,
                         child: Container(
-                          margin: const EdgeInsets.only(bottom: 10),
+                          margin: const EdgeInsets.only(bottom: 8),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
                             vertical: 10,
                           ),
                           constraints: BoxConstraints(
-                            maxWidth: MediaQuery.of(context).size.width * 0.76,
+                            maxWidth: MediaQuery.of(context).size.width * 0.75,
                           ),
                           decoration: BoxDecoration(
                             color: isMe ? _goldPrimary : _cardDark,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: isMe ? _goldLight : _cardBorder,
-                            ),
+                            borderRadius: BorderRadius.circular(14),
                           ),
                           child: Text(
                             text,
                             style: TextStyle(
                               color: isMe ? _bgDark : Colors.white,
-                              fontSize: 14,
                               fontWeight:
                                   isMe ? FontWeight.w600 : FontWeight.normal,
                             ),
@@ -174,67 +150,40 @@ class _ChatScreenState extends State<ChatScreen> {
                 },
               ),
             ),
-            SafeArea(
-              top: false,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                decoration: const BoxDecoration(
-                  color: _cardDark,
-                  border: Border(top: BorderSide(color: _cardBorder)),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _messageController,
-                        style: const TextStyle(color: Colors.white),
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => _sendMessage(),
-                        decoration: InputDecoration(
-                          hintText: 'اكتب رسالتك...',
-                          hintStyle: const TextStyle(color: _textSecondary),
-                          filled: true,
-                          fillColor: _bgDark,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide(
-                              color: _goldPrimary.withOpacity(0.3),
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide(
-                              color: _goldPrimary.withOpacity(0.3),
-                            ),
-                          ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              color: _cardDark,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _msgController,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: InputDecoration(
+                        hintText: 'اكتب رسالتك...',
+                        hintStyle: const TextStyle(color: _textSecondary),
+                        filled: true,
+                        fillColor: _bgDark,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide.none,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    IconButton(
+                  ),
+                  const SizedBox(width: 8),
+                  CircleAvatar(
+                    backgroundColor: _goldPrimary,
+                    child: IconButton(
+                      icon: const Icon(Icons.send_rounded, color: _bgDark),
                       onPressed: _sendMessage,
-                      style: IconButton.styleFrom(
-                        backgroundColor: _goldPrimary,
-                        foregroundColor: _bgDark,
-                        padding: const EdgeInsets.all(12),
-                      ),
-                      icon: _isSending
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: _bgDark,
-                              ),
-                            )
-                          : const Icon(Icons.send_rounded),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ],
