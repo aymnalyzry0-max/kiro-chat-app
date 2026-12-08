@@ -402,4 +402,4 @@ class _ChatScreenState extends State<ChatScreen> {
         .get();
     if (!mounted) return;
     String? selectedId;
-    String selectedTitle =
+    String selectedTitle = '';
