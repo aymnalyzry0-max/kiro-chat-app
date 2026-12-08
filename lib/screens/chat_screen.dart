@@ -5,7 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 // =====================================================================
-// هذا الامتداد يجعل الدالة withValues تعمل على الإصدارات القديمة أيضاً
+// هذا الامتداد يجعل الدالة withValues تعمل على الإصدارات القديمة (مثل 3.24)
 // =====================================================================
 extension ColorWithValuesExt on Color {
   Color withValues({double? alpha, double? red, double? green, double? blue}) {
@@ -189,14 +189,6 @@ class _ChatScreenState extends State<ChatScreen> {
       'chatBackgroundUrl': clean,
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
-  }
-
-  String _normCode(String input) {
-    final c = input.trim().toUpperCase();
-    if (c.isEmpty) return '';
-    final part = c.replaceFirst(RegExp(r'^#?KR-?'), '');
-    if (part.isEmpty) return c;
-    return '#KR-$part';
   }
 
   Map<String, dynamic> _replyPayload() {
@@ -384,329 +376,6 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  Future<void> _deleteMsg({required String id, required bool can}) async {
-    if (!can) return;
-    await _messagesRef.doc(id).delete();
-    if (_replyingTo?['id'] == id) setState(() => _replyingTo = null);
-    final rem = await _messagesRef.orderBy('createdAt', descending: true).limit(1).get();
-    if (rem.docs.isEmpty) {
-      await _chatDocRef.set({
-        'lastMessage': '',
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-    } else {
-      final l = rem.docs.first.data() as Map<String, dynamic>;
-      await _chatDocRef.set({
-        'lastMessage': (l['text'] ?? '').toString(),
-        'lastMessageType': (l['type'] ?? 'text').toString(),
-        'lastSenderId': (l['senderId'] ?? '').toString(),
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-    }
-  }
-
-  Future<void> _forwardMessage({required Map<String, dynamic> data}) async {
-    final chatsSnap = await FirebaseFirestore.instance
-        .collection('chats')
-        .where('participants', arrayContains: _currentUid)
-        .get();
-    if (!mounted) return;
-    String? selectedId;
-    String selectedTitle = '';
-
-    await showDialog(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          backgroundColor: _surfaceDark,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text(
-            'تحويل إلى...',
-            style: TextStyle(color: _goldLight, fontWeight: FontWeight.bold),
-          ),
-          content: SizedBox(
-            width: double.maxFinite,
-            height: 300,
-            child: chatsSnap.docs.isEmpty
-                ? const Center(
-                    child: Text('لا توجد محادثات', style: TextStyle(color: Colors.grey)),
-                  )
-                : ListView.builder(
-                    itemCount: chatsSnap.docs.length,
-                    itemBuilder: (_, i) {
-                      final d = chatsSnap.docs[i].data() as Map<String, dynamic>;
-                      final title = (d['title'] ?? 'محادثة').toString();
-                      final id = chatsSnap.docs[i].id;
-                      final isCur = id == widget.chatId;
-                      return ListTile(
-                        title: Text(title, style: const TextStyle(color: Colors.white)),
-                        subtitle: Text(
-                          isCur ? 'المحادثة الحالية' : 'اضغط للتحويل',
-                          style: const TextStyle(color: Colors.grey, fontSize: 11),
-                        ),
-                        leading: Icon(
-                          isCur ? Icons.chat_rounded : Icons.send_rounded,
-                          color: _goldLight,
-                        ),
-                        onTap: () {
-                          selectedId = id;
-                          selectedTitle = title;
-                          Navigator.pop(ctx);
-                        },
-                      );
-                    },
-                  ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('إلغاء', style: TextStyle(color: Colors.grey)),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (selectedId == null) return;
-    final targetRef = FirebaseFirestore.instance.collection('chats').doc(selectedId);
-    final now = FieldValue.serverTimestamp();
-    final fText = (data['text'] ?? '').toString();
-    final fType = (data['type'] ?? 'text').toString();
-    final fMedia = (data['mediaUrl'] ?? '').toString();
-    final fCap = (data['mediaCaption'] ?? '').toString();
-
-    await targetRef.collection('messages').add({
-      'text': fText,
-      'type': fType,
-      'mediaUrl': fMedia,
-      'mediaCaption': fCap,
-      'senderId': _currentUid,
-      'senderName': _currentSenderName,
-      'delivered': true,
-      'read': false,
-      'createdAt': now,
-      'forwarded': true,
-      'forwardedFrom': widget.peerName,
-      'replyToId': '',
-      'replyToText': '',
-      'replyToSender': '',
-      'replyToType': '',
-      'replyToMediaUrl': '',
-    });
-
-    await targetRef.set({
-      'lastMessage': fText.isNotEmpty ? fText : 'وسيلة محولة',
-      'lastMessageType': fType,
-      'lastSenderId': _currentUid,
-      'updatedAt': now,
-    }, SetOptions(merge: true));
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: _surfaceElevated,
-          content: Text(
-            'تم التحويل إلى $selectedTitle',
-            style: const TextStyle(color: _goldLight),
-          ),
-        ),
-      );
-    }
-  }
-
-  Future<void> _addStory() async {
-    final tC = TextEditingController();
-    final iC = TextEditingController();
-    bool posting = false;
-
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            backgroundColor: _surfaceDark,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: BorderSide(color: _goldPrimary.withValues(alpha: 0.55)),
-            ),
-            title: const Text(
-              'نشر هستوري',
-              style: TextStyle(color: _goldLight, fontWeight: FontWeight.bold),
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: tC,
-                  maxLines: 3,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: InputDecoration(
-                    labelText: 'نص الهستوري',
-                    labelStyle: const TextStyle(color: _goldLight),
-                    filled: true,
-                    fillColor: _bgDark,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: iC,
-                  textDirection: TextDirection.ltr,
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
-                  decoration: InputDecoration(
-                    labelText: 'رابط صورة (اختياري)',
-                    labelStyle: const TextStyle(color: _goldLight),
-                    hintText: 'https://...',
-                    filled: true,
-                    fillColor: _bgDark,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('إلغاء', style: TextStyle(color: _textSecondary)),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _goldPrimary,
-                  foregroundColor: _bgDark,
-                ),
-                onPressed: posting
-                    ? null
-                    : () async {
-                        final t = tC.text.trim();
-                        final im = iC.text.trim();
-                        if (t.isEmpty && im.isEmpty) return;
-                        setD(() => posting = true);
-                        try {
-                          await _storiesRef.add({
-                            'text': t,
-                            'imageUrl': im,
-                            'authorId': _currentUid,
-                            'authorName': _currentSenderName,
-                            'createdAt': FieldValue.serverTimestamp(),
-                          });
-                          if (ctx.mounted) Navigator.pop(ctx);
-                        } catch (_) {
-                          setD(() => posting = false);
-                        }
-                      },
-                child: posting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: _bgDark),
-                      )
-                    : const Text('نشر'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _viewStory({
-    required String id,
-    required Map<String, dynamic> data,
-    required bool canManage,
-  }) {
-    final author = (data['authorName'] ?? 'عضو').toString();
-    final authorId = (data['authorId'] ?? '').toString();
-    final text = (data['text'] ?? '').toString();
-    final img = (data['imageUrl'] ?? '').toString().trim();
-    final canDel = canManage || authorId == _currentUid;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: Dialog(
-          backgroundColor: _surfaceDark,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(22),
-            side: BorderSide(color: _goldPrimary.withValues(alpha: 0.6)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      author,
-                      style: const TextStyle(color: _goldLight, fontWeight: FontWeight.bold),
-                    ),
-                    if (canDel)
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
-                        onPressed: () async {
-                          await _storiesRef.doc(id).delete();
-                          if (ctx.mounted) Navigator.pop(ctx);
-                        },
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                if (img.isNotEmpty) ...[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: Image.network(
-                      img,
-                      height: 210,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                        height: 120,
-                        alignment: Alignment.center,
-                        color: _bgDark,
-                        child: const Text(
-                          'تعذر تحميل الصورة',
-                          style: TextStyle(color: _textSecondary),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (text.isNotEmpty)
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: _bgDark,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: _borderGold),
-                    ),
-                    child: Text(
-                      text,
-                      style: const TextStyle(color: Colors.white, fontSize: 15),
-                    ),
-                  ),
-                const SizedBox(height: 14),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _goldPrimary,
-                    foregroundColor: _bgDark,
-                  ),
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('إغلاق'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   void _bgSheet() {
     final urlC = TextEditingController(text: _userBgUrl ?? '');
     showModalBottomSheet(
@@ -854,214 +523,142 @@ class _ChatScreenState extends State<ChatScreen> {
             IconButton(
               icon: const Icon(Icons.brush_rounded, color: _goldLight),
               onPressed: _bgSheet,
-              tooltip: 'الخلفية',
-            ),
-            IconButton(
-              icon: const Icon(Icons.auto_stories_rounded, color: _goldLight),
-              onPressed: _addStory,
-              tooltip: 'إضافة هستوري',
             ),
           ],
         ),
-        body: Stack(
+        body: Column(
           children: [
-            Column(
-              children: [
-                // شريط الهستوري (Stories)
-                SizedBox(
-                  height: 90,
-                  child: StreamBuilder<QuerySnapshot>(
-                    stream: _storiesRef.orderBy('createdAt', descending: true).snapshots(),
-                    builder: (context, snapshot) {
-                      if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                        return const SizedBox.shrink();
-                      }
-                      return ListView.builder(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                        itemCount: snapshot.data!.docs.length,
-                        itemBuilder: (context, index) {
-                          final doc = snapshot.data!.docs[index];
-                          final data = doc.data() as Map<String, dynamic>;
-                          final author = (data['authorName'] ?? 'عضو').toString();
-                          return GestureDetector(
-                            onTap: () => _viewStory(
-                              id: doc.id,
-                              data: data,
-                              canManage: true,
-                            ),
-                            child: Container(
-                              margin: const EdgeInsets.only(left: 8),
-                              width: 60,
+            Expanded(
+              child: StreamBuilder<QuerySnapshot>(
+                stream: _messagesRef.orderBy('createdAt', descending: false).snapshots(),
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator(color: _goldPrimary));
+                  }
+                  if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                    return const Center(
+                      child: Text(
+                        'ابدأ المحادثة الآن...',
+                        style: TextStyle(color: _textSecondary),
+                      ),
+                    );
+                  }
+
+                  final docs = snapshot.data!.docs;
+
+                  return ListView.builder(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    itemCount: docs.length,
+                    itemBuilder: (context, index) {
+                      final doc = docs[index];
+                      final data = doc.data() as Map<String, dynamic>;
+                      final isMe = (data['senderId'] ?? '') == _currentUid;
+                      final text = (data['text'] ?? '').toString();
+                      final time = _time(data['createdAt']);
+                      
+                      _messageKeys[doc.id] = GlobalKey();
+
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Row(
+                          mainAxisAlignment: isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
+                          children: [
+                            Container(
+                              constraints: BoxConstraints(
+                                maxWidth: MediaQuery.of(context).size.width * 0.75,
+                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: isMe ? _surfaceElevated : _surfaceDark,
+                                borderRadius: BorderRadius.only(
+                                  topLeft: const Radius.circular(16),
+                                  topRight: const Radius.circular(16),
+                                  bottomLeft: isMe ? const Radius.circular(16) : Radius.zero,
+                                  bottomRight: isMe ? Radius.zero : const Radius.circular(16),
+                                ),
+                                border: Border.all(
+                                  color: isMe ? _goldPrimary.withValues(alpha: 0.5) : _borderGold,
+                                  width: 1,
+                                ),
+                              ),
                               child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  CircleAvatar(
-                                    radius: 24,
-                                    backgroundColor: _goldPrimary,
-                                    child: CircleAvatar(
-                                      radius: 22,
-                                      backgroundColor: _surfaceElevated,
-                                      child: Text(
-                                        author.substring(0, 1).toUpperCase(),
-                                        style: const TextStyle(color: _goldLight, fontWeight: FontWeight.bold),
-                                      ),
-                                    ),
+                                  Text(
+                                    text,
+                                    style: const TextStyle(color: Colors.white, fontSize: 14),
                                   ),
                                   const SizedBox(height: 4),
-                                  Text(
-                                    author,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(color: Colors.white, fontSize: 10),
+                                  Align(
+                                    alignment: Alignment.bottomLeft,
+                                    child: Text(
+                                      time,
+                                      style: const TextStyle(color: _textSecondary, fontSize: 10),
+                                    ),
                                   ),
                                 ],
                               ),
                             ),
-                          );
-                        },
+                          ],
+                        ),
                       );
                     },
+                  );
+                },
+              ),
+            ),
+            
+            // حقل الإدخال
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: const BoxDecoration(
+                color: _surfaceDark,
+                border: Border(top: BorderSide(color: _borderGold)),
+              ),
+              child: Row(
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.attach_file_rounded, color: _goldLight),
+                    onPressed: _sendMedia,
                   ),
-                ),
-                
-                // قائمة الرسائل
-                Expanded(
-                  child: StreamBuilder<QuerySnapshot>(
-                    stream: _messagesRef.orderBy('createdAt', descending: false).snapshots(),
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.waiting) {
-                        return const Center(child: CircularProgressIndicator(color: _goldPrimary));
-                      }
-                      if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                        return const Center(
-                          child: Text(
-                            'ابدأ المحادثة الآن...',
-                            style: TextStyle(color: _textSecondary),
-                          ),
-                        );
-                      }
-
-                      final docs = snapshot.data!.docs;
-
-                      return ListView.builder(
-                        controller: _scrollController,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        itemCount: docs.length,
-                        itemBuilder: (context, index) {
-                          final doc = docs[index];
-                          final data = doc.data() as Map<String, dynamic>;
-                          final isMe = (data['senderId'] ?? '') == _currentUid;
-                          final text = (data['text'] ?? '').toString();
-                          final time = _time(data['createdAt']);
-                          
-                          _messageKeys[doc.id] = GlobalKey();
-
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: Row(
-                              mainAxisAlignment: isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
-                              children: [
-                                Container(
-                                  constraints: BoxConstraints(
-                                    maxWidth: MediaQuery.of(context).size.width * 0.75,
-                                  ),
-                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                                  decoration: BoxDecoration(
-                                    color: isMe ? _surfaceElevated : _surfaceDark,
-                                    borderRadius: BorderRadius.only(
-                                      topLeft: const Radius.circular(16),
-                                      topRight: const Radius.circular(16),
-                                      bottomLeft: isMe ? const Radius.circular(16) : Radius.zero,
-                                      bottomRight: isMe ? Radius.zero : const Radius.circular(16),
-                                    ),
-                                    border: Border.all(
-                                      color: isMe ? _goldPrimary.withValues(alpha: 0.5) : _borderGold,
-                                      width: 1,
-                                    ),
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      if ((data['replyToId'] ?? '').toString().isNotEmpty)
-                                        Container(
-                                          margin: const EdgeInsets.only(bottom: 6),
-                                          padding: const EdgeInsets.all(6),
-                                          decoration: BoxDecoration(
-                                            color: _bgDark,
-                                            borderRadius: BorderRadius.circular(8),
-                                            border: const Border(
-                                              right: BorderSide(color: _goldPrimary, width: 3),
-                                            ),
-                                          ),
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                (data['replyToSender'] ?? '').toString(),
-                                                style: const TextStyle(color: _goldLight, fontSize: 10, fontWeight: FontWeight.bold),
-                                              ),
-                                              Text(
-                                                (data['replyToText'] ?? '').toString(),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(color: _textSecondary, fontSize: 11),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      
-                                      Text(
-                                        text,
-                                        style: const TextStyle(color: Colors.white, fontSize: 14),
-                                      ),
-                                      
-                                      const SizedBox(height: 4),
-                                      Align(
-                                        alignment: Alignment.bottomLeft,
-                                        child: Text(
-                                          time,
-                                          style: const TextStyle(color: _textSecondary, fontSize: 10),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      );
-                    },
-                  ),
-                ),
-                
-                // شريط الكتابة (Reply Preview)
-                if (_replyingTo != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    color: _surfaceElevated,
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'الرد على ${_replyingTo!['senderName'] ?? 'مستخدم'}',
-                                style: const TextStyle(color: _goldLight, fontSize: 12, fontWeight: FontWeight.bold),
-                              ),
-                              Text(
-                                (_replyingTo!['text'] ?? '').toString(),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: _textSecondary, fontSize: 12),
-                              ),
-                            ],
-                          ),
+                  Expanded(
+                    child: TextField(
+                      controller: _msgController,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: InputDecoration(
+                        hintText: 'اكتب رسالة...',
+                        hintStyle: const TextStyle(color: _textSecondary),
+                        filled: true,
+                        fillColor: _bgDark,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide.none,
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.close, color: Colors.redAccent, size: 20),
-                          onPressed: () => setState(() => _replyingTo = null),
-                        ),
-                      ],
+                      ),
                     ),
+                  ),
+                  const SizedBox(width: 8),
+                  CircleAvatar(
+                    backgroundColor: _goldPrimary,
+                    child: IconButton(
+                      icon: _isSending
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: _bgDark),
+                            )
+                          : const Icon(Icons.send_rounded, color: _bgDark),
+                      onPressed: _isSending ? null : _sendText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
