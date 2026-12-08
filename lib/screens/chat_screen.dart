@@ -55,7 +55,6 @@ class _ChatScreenState extends State<ChatScreen> {
   CollectionReference> get _storiesRef =>
       _chatDocRef.collection('stories');
 
-  @override
   void initState() {
     super.initState();
     _loadBg();
