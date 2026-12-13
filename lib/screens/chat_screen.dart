@@ -6,12 +6,12 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../widgets/message_bubble.dart';
-import 'chat_wallpaper_screen.dart'; // شاشة الخلفيات
+import 'chat_wallpaper_screen.dart'; // ربط شاشة الخلفيات
 
 class ChatScreen extends StatefulWidget {
   final String chatId;
   final String peerName;
-  final String peerIdLabel; // أضفنا هذا المتغير لحل الخطأ
+  final String peerIdLabel;
 
   const ChatScreen({
     super.key,
@@ -35,7 +35,10 @@ class _ChatScreenState extends State<ChatScreen> {
   String? _replyToId;
   String? _replyToText;
   String? _editingId;
+  
+  // متغيرات الخلفية
   Color _backgroundColor = const Color(0xFF0E0E10);
+  String? _backgroundImage;
 
   @override
   void initState() {
@@ -43,16 +46,25 @@ class _ChatScreenState extends State<ChatScreen> {
     _loadBackground();
   }
 
+  // تحميل الخلفية (سواء لون أو صورة)
   Future<void> _loadBackground() async {
     final prefs = await SharedPreferences.getInstance();
     final index = prefs.getInt('wallpaper_${widget.chatId}') ?? 0;
+    final imgPath = prefs.getString('wallpaper_img_${widget.chatId}');
+    
     final colors = [
-      const Color(0xFF0E0E10), // الداكن الحالي
-      const Color(0xFF1E2A38), // أزرق داكن
-      const Color(0xFF1E2A24), // أخضر داكن
-      const Color(0xFF2A1E2A), // بنفسجي داكن
+      const Color(0xFF0E0E10), // داكن
+      const Color(0xFF1E2A38), // أزرق
+      const Color(0xFF1E2A24), // أخضر
+      const Color(0xFF2A1E2A), // بنفسجي
     ];
-    if (mounted) setState(() => _backgroundColor = colors[index]);
+
+    if (mounted) {
+      setState(() {
+        _backgroundColor = colors[index == -1 ? 0 : index];
+        _backgroundImage = imgPath;
+      });
+    }
   }
 
   Future<void> _sendTextMessage() async {
@@ -72,7 +84,6 @@ class _ChatScreenState extends State<ChatScreen> {
         'repliedText': _replyToText,
         'isStarred': false,
       });
-      // تحديث آخر رسالة في الشات الرئيسي
       await _firestore.collection('chats').doc(widget.chatId).update({
         'lastMessage': text,
         'updatedAt': FieldValue.serverTimestamp(),
@@ -132,7 +143,7 @@ class _ChatScreenState extends State<ChatScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: _backgroundColor, // خلفية قابلة للتغيير
+        backgroundColor: _backgroundColor, // اللون الأساسي
         appBar: AppBar(
           backgroundColor: const Color(0xFF16161A),
           foregroundColor: Colors.white,
@@ -141,111 +152,124 @@ class _ChatScreenState extends State<ChatScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(widget.peerName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              Text(widget.peerIdLabel, style: const TextStyle(fontSize: 12, color: Color(0xFFE5B84B))), // عرض الكود هنا
+              Text(widget.peerIdLabel, style: const TextStyle(fontSize: 12, color: Color(0xFFE5B84B))),
             ],
           ),
           actions: [
             IconButton(
               icon: const Icon(Icons.wallpaper_rounded, color: Color(0xFFE5B84B)),
               onPressed: () async {
+                // فتح شاشة الخلفيات ثم تحديث الحالة فوراً
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => ChatWallpaperScreen(chatId: widget.chatId)));
                 _loadBackground();
               },
             ),
           ],
         ),
-        body: Column(
-          children: [
-            if (_isUploading) const LinearProgressIndicator(color: Color(0xFFE5B84B)),
-            
-            if (_replyToText != null)
-              Container(
-                padding: const EdgeInsets.all(8),
-                color: const Color(0xFF1E2230),
-                child: Row(
-                  children: [
-                    const Icon(Icons.reply_rounded, color: Color(0xFFE5B84B)),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text('الرد على: $_replyToText', style: const TextStyle(color: Colors.white70), maxLines: 1, overflow: TextOverflow.ellipsis)),
-                    IconButton(icon: const Icon(Icons.close, color: Colors.white54), onPressed: () => setState(() { _replyToText = null; _replyToId = null; })),
-                  ],
+        // هنا نضع الحاوية للخلفية
+        body: Container(
+          decoration: _backgroundImage != null
+              ? BoxDecoration(
+                  image: DecorationImage(
+                    image: FileImage(File(_backgroundImage!)),
+                    fit: BoxFit.cover,
+                    opacity: 0.4, // شفافية الصورة
+                  ),
+                )
+              : null, // إذا لم توجد صورة نستخدم لون الخلفية
+          child: Column(
+            children: [
+              if (_isUploading) const LinearProgressIndicator(color: Color(0xFFE5B84B)),
+              
+              if (_replyToText != null)
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  color: const Color(0xFF1E2230),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.reply_rounded, color: Color(0xFFE5B84B)),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('الرد على: $_replyToText', style: const TextStyle(color: Colors.white70), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                      IconButton(icon: const Icon(Icons.close, color: Colors.white54), onPressed: () => setState(() { _replyToText = null; _replyToId = null; })),
+                    ],
+                  ),
+                ),
+
+              Expanded(
+                child: StreamBuilder<QuerySnapshot>(
+                  stream: _firestore.collection('chats').doc(widget.chatId).collection('messages').snapshots(),
+                  builder: (context, snapshot) {
+                    if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                      return const Center(child: Text('لا توجد رسائل بعد.', style: TextStyle(color: Colors.white54)));
+                    }
+
+                    final messages = snapshot.data!.docs.toList()
+                      ..sort((a, b) {
+                        final aTime = (a.data() as Map)['timestamp'] as Timestamp?;
+                        final bTime = (b.data() as Map)['timestamp'] as Timestamp?;
+                        if (aTime == null && bTime == null) return 0;
+                        if (aTime == null) return 1;
+                        if (bTime == null) return -1;
+                        return aTime.compareTo(bTime);
+                      });
+
+                    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+
+                    return ListView.builder(
+                      controller: _scrollController,
+                      padding: const EdgeInsets.all(12),
+                      itemCount: messages.length,
+                      itemBuilder: (context, index) {
+                        final doc = messages[index];
+                        final msgData = doc.data() as Map<String, dynamic>;
+                        final isMe = msgData['senderId'] == currentUserId;
+                        final type = msgData['type'] ?? 'text';
+                        
+                        String time = '';
+                        if (msgData['timestamp'] != null) {
+                          final date = (msgData['timestamp'] as Timestamp).toDate();
+                          time = '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+                        }
+
+                        return MessageBubble(
+                          data: msgData,
+                          isMe: isMe,
+                          time: time,
+                          type: type,
+                          isStarred: msgData['isStarred'] ?? false,
+                          onReact: (emoji) async {
+                            await _firestore.collection('chats').doc(widget.chatId).collection('messages').doc(doc.id).update({'reaction': emoji});
+                          },
+                          onReply: () {
+                            setState(() {
+                              _replyToId = doc.id;
+                              _replyToText = msgData['text'];
+                            });
+                          },
+                          onEdit: () {
+                            setState(() {
+                              _editingId = doc.id;
+                              _textController.text = msgData['text'];
+                            });
+                          },
+                          onForward: () {
+                            setState(() {
+                              _textController.text = msgData['text'] ?? '';
+                            });
+                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم النسخ للتحويل')));
+                          },
+                          onStar: () async {
+                            await _firestore.collection('chats').doc(widget.chatId).collection('messages').doc(doc.id).update({'isStarred': !(msgData['isStarred'] ?? false)});
+                          },
+                        );
+                      },
+                    );
+                  },
                 ),
               ),
-
-            Expanded(
-              child: StreamBuilder<QuerySnapshot>(
-                stream: _firestore.collection('chats').doc(widget.chatId).collection('messages').snapshots(),
-                builder: (context, snapshot) {
-                  if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                    return const Center(child: Text('لا توجد رسائل بعد.', style: TextStyle(color: Colors.white54)));
-                  }
-
-                  final messages = snapshot.data!.docs.toList()
-                    ..sort((a, b) {
-                      final aTime = (a.data() as Map)['timestamp'] as Timestamp?;
-                      final bTime = (b.data() as Map)['timestamp'] as Timestamp?;
-                      if (aTime == null && bTime == null) return 0;
-                      if (aTime == null) return 1;
-                      if (bTime == null) return -1;
-                      return aTime.compareTo(bTime);
-                    });
-
-                  WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
-
-                  return ListView.builder(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.all(12),
-                    itemCount: messages.length,
-                    itemBuilder: (context, index) {
-                      final doc = messages[index];
-                      final msgData = doc.data() as Map<String, dynamic>;
-                      final isMe = msgData['senderId'] == currentUserId;
-                      final type = msgData['type'] ?? 'text';
-                      
-                      String time = '';
-                      if (msgData['timestamp'] != null) {
-                        final date = (msgData['timestamp'] as Timestamp).toDate();
-                        time = '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
-                      }
-
-                      return MessageBubble(
-                        data: msgData,
-                        isMe: isMe,
-                        time: time,
-                        type: type,
-                        isStarred: msgData['isStarred'] ?? false,
-                        onReact: (emoji) async {
-                          await _firestore.collection('chats').doc(widget.chatId).collection('messages').doc(doc.id).update({'reaction': emoji});
-                        },
-                        onReply: () {
-                          setState(() {
-                            _replyToId = doc.id;
-                            _replyToText = msgData['text'];
-                          });
-                        },
-                        onEdit: () {
-                          setState(() {
-                            _editingId = doc.id;
-                            _textController.text = msgData['text'];
-                          });
-                        },
-                        onForward: () {
-                          setState(() {
-                            _textController.text = msgData['text'] ?? '';
-                          });
-                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم النسخ للتحويل')));
-                        },
-                        onStar: () async {
-                          await _firestore.collection('chats').doc(widget.chatId).collection('messages').doc(doc.id).update({'isStarred': !(msgData['isStarred'] ?? false)});
-                        },
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
-            _buildInputBar(),
-          ],
+              _buildInputBar(),
+            ],
+          ),
         ),
       ),
     );
