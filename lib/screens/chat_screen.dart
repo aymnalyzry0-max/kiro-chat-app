@@ -1,32 +1,36 @@
-import 'dart:ui';
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'dart:io';
 
-// =====================================================================
-// هذا الامتداد يجعل الدالة withValues تعمل على الإصدارات القديمة (مثل 3.24)
-// =====================================================================
-extension ColorWithValuesExt on Color {
-  Color withValues({double? alpha, double? red, double? green, double? blue}) {
-    final r = red == null ? this.red : (255 * red).round();
-    final g = green == null ? this.green : (255 * green).round();
-    final b = blue == null ? this.blue : (255 * blue).round();
-    return Color.fromRGBO(r, g, b, alpha ?? opacity);
-  }
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:video_player/video_player.dart';
+
+enum MediaQuality {
+  low('توفير البيانات'),
+  medium('متوسطة'),
+  high('عالية');
+
+  final String label;
+  const MediaQuality(this.label);
 }
-// =====================================================================
+
+enum MessageType {
+  text,
+  image,
+  video,
+}
 
 class ChatScreen extends StatefulWidget {
-  final String chatId;
   final String peerName;
-  final String peerIdLabel;
+  final String peerStatus;
+  final VoidCallback? onAudioCall;
+  final VoidCallback? onVideoCall;
 
   const ChatScreen({
     super.key,
-    required this.chatId,
     required this.peerName,
-    required this.peerIdLabel,
+    this.peerStatus = 'دردشة مباشرة',
+    this.onAudioCall,
+    this.onVideoCall,
   });
 
   @override
@@ -34,466 +38,270 @@ class ChatScreen extends StatefulWidget {
 }
 
 class _ChatScreenState extends State<ChatScreen> {
-  final TextEditingController _msgController = TextEditingController();
+  final TextEditingController _textController = TextEditingController();
+  final FocusNode _focusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
+  final ImagePicker _picker = ImagePicker();
 
-  bool _isSending = false;
-  bool _showUp = false;
-  bool _showDown = false;
-  String? _userBgUrl;
-  String _userBgPreset = 'obsidian_gold';
-  Map<String, dynamic>? _replyingTo;
-  final Map<String, GlobalKey> _messageKeys = {};
+  final List<_ChatItem> _messages = [
+    const _ChatItem(
+      type: MessageType.text,
+      text: 'مرحباً بك في كيرو',
+      time: '16:34',
+      isMe: false,
+    ),
+    const _ChatItem(
+      type: MessageType.text,
+      text: 'أهلاً، كيف حالك؟',
+      time: '16:35',
+      isMe: true,
+    ),
+  ];
 
-  static const Color _bgDark = Color(0xFF0A0B0F);
-  static const Color _surfaceDark = Color(0xFF141720);
-  static const Color _surfaceElevated = Color(0xFF1C202C);
-  static const Color _borderGold = Color(0xFF4A3B18);
-  static const Color _goldPrimary = Color(0xFFE5B84B);
-  static const Color _goldLight = Color(0xFFFFE28A);
-  static const Color _textSecondary = Color(0xFF9CA5B4);
-
-  String get _currentUid => FirebaseAuth.instance.currentUser?.uid ?? 'guest_user';
-
-  String get _currentSenderName {
-    final d = FirebaseAuth.instance.currentUser?.displayName?.trim();
-    if (d != null && d.isNotEmpty) return d;
-    return 'مستخدم كيرو';
-  }
-
-  DocumentReference get _chatDocRef =>
-      FirebaseFirestore.instance.collection('chats').doc(widget.chatId);
-
-  CollectionReference get _messagesRef =>
-      _chatDocRef.collection('messages');
-
-  CollectionReference get _storiesRef =>
-      _chatDocRef.collection('stories');
+  MediaQuality _selectedQuality = MediaQuality.medium;
+  bool _showScrollDown = false;
 
   @override
   void initState() {
     super.initState();
-    _loadBg();
-    _markRead();
-    _scrollController.addListener(_onScroll);
+    _scrollController.addListener(_onScrollChanged);
+    _scrollToBottom(jump: true);
   }
 
-  @override
-  void dispose() {
-    _msgController.dispose();
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  void _onScroll() {
+  void _onScrollChanged() {
     if (!_scrollController.hasClients) return;
-    final p = _scrollController.position;
-    final up = p.pixels > 240;
-    final down = (p.maxScrollExtent - p.pixels) > 220;
-    if (up != _showUp || down != _showDown) {
+    final maxExtent = _scrollController.position.maxScrollExtent;
+    final currentPos = _scrollController.position.pixels;
+    final shouldShow = (maxExtent - currentPos) > 150;
+
+    if (shouldShow != _showScrollDown && mounted) {
       setState(() {
-        _showUp = up;
-        _showDown = down;
+        _showScrollDown = shouldShow;
       });
     }
   }
 
-  void _scrollTop() {
-    if (_scrollController.hasClients) {
-      _scrollController.animateTo(
-        0,
-        duration: const Duration(milliseconds: 420),
-        curve: Curves.easeOutCubic,
-      );
-    }
-  }
-
-  void _scrollBottom() {
+  void _scrollToBottom({bool jump = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_scrollController.hasClients) return;
-      _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent + 180,
-        duration: const Duration(milliseconds: 360),
-        curve: Curves.easeOutCubic,
-      );
+      if (!mounted || !_scrollController.hasClients) return;
+      final target = _scrollController.position.maxScrollExtent;
+      if (jump) {
+        _scrollController.jumpTo(target);
+      } else {
+        _scrollController.animateTo(
+          target,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+      }
     });
   }
 
-  void _jumpTo(String id) {
-    final ctx = _messageKeys[id]?.currentContext;
-    if (ctx != null) {
-      Scrollable.ensureVisible(
-        ctx,
-        duration: const Duration(milliseconds: 350),
-        alignment: 0.3,
-      );
-    }
+  String _currentTimeString() {
+    final now = TimeOfDay.now();
+    final hh = now.hour.toString().padLeft(2, '0');
+    final mm = now.minute.toString().padLeft(2, '0');
+    return '$hh:$mm';
   }
 
-  Future<void> _markRead() async {
-    try {
-      final snap = await _messagesRef.get();
-      final batch = FirebaseFirestore.instance.batch();
-      bool has = false;
-      for (final doc in snap.docs) {
-        final d = doc.data() as Map<String, dynamic>;
-        if ((d['senderId'] ?? '').toString() != _currentUid && d['read'] != true) {
-          batch.update(doc.reference, {
-            'delivered': true,
-            'read': true,
-            'readAt': FieldValue.serverTimestamp(),
-          });
-          has = true;
-        }
-      }
-      if (has) await batch.commit();
-    } catch (_) {}
-  }
+  void _sendTextMessage() {
+    final cleanText = _textController.text.trim();
+    if (cleanText.isEmpty) return;
 
-  String _time(dynamic t) {
-    if (t is Timestamp) {
-      final dt = t.toDate().toLocal();
-      return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
-    }
-    final n = DateTime.now();
-    return '${n.hour.toString().padLeft(2, '0')}:${n.minute.toString().padLeft(2, '0')}';
-  }
-
-  Future<void> _loadBg() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
-    try {
-      final snap = await FirebaseFirestore.instance.collection('users').doc(uid).get();
-      final data = snap.data();
-      if (data != null && mounted) {
-        setState(() {
-          final u = (data['chatBackgroundUrl'] ?? '').toString().trim();
-          _userBgUrl = u.isNotEmpty ? u : null;
-          final p = (data['chatBackgroundPreset'] ?? '').toString().trim();
-          if (p.isNotEmpty) _userBgPreset = p;
-        });
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _saveBg({required String preset, String? url}) async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
-    final clean = (url ?? '').trim();
     setState(() {
-      _userBgPreset = preset;
-      _userBgUrl = clean.isNotEmpty ? clean : null;
-    });
-    await FirebaseFirestore.instance.collection('users').doc(uid).set({
-      'chatBackgroundPreset': preset,
-      'chatBackgroundUrl': clean,
-      'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
-  }
-
-  Map<String, dynamic> _replyPayload() {
-    final r = _replyingTo;
-    if (r == null) {
-      return {
-        'replyToId': '',
-        'replyToText': '',
-        'replyToSender': '',
-        'replyToType': '',
-        'replyToMediaUrl': '',
-      };
-    }
-    return {
-      'replyToId': (r['id'] ?? '').toString(),
-      'replyToText': (r['text'] ?? '').toString(),
-      'replyToSender': (r['replyToSender'] ?? r['senderName'] ?? 'مستخدم كيرو').toString(),
-      'replyToType': (r['type'] ?? 'text').toString(),
-      'replyToMediaUrl': (r['mediaUrl'] ?? '').toString(),
-    };
-  }
-
-  Future<void> _sendText() async {
-    final text = _msgController.text.trim();
-    if (text.isEmpty || _isSending) return;
-    setState(() => _isSending = true);
-    final reply = _replyPayload();
-    _msgController.clear();
-    setState(() => _replyingTo = null);
-    try {
-      final now = FieldValue.serverTimestamp();
-      await _messagesRef.add({
-        'text': text,
-        'type': 'text',
-        'mediaUrl': '',
-        'mediaCaption': '',
-        'senderId': _currentUid,
-        'senderName': _currentSenderName,
-        'delivered': true,
-        'read': false,
-        'createdAt': now,
-        ...reply,
-      });
-      await _chatDocRef.set({
-        'title': widget.peerName,
-        'lastMessage': text,
-        'lastMessageType': 'text',
-        'lastSenderId': _currentUid,
-        'updatedAt': now,
-      }, SetOptions(merge: true));
-      _scrollBottom();
-    } finally {
-      if (mounted) setState(() => _isSending = false);
-    }
-  }
-
-  Future<void> _sendMedia() async {
-    final urlC = TextEditingController();
-    final capC = TextEditingController();
-    String type = 'image';
-    bool uploading = false;
-
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            backgroundColor: _surfaceDark,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: BorderSide(color: _goldPrimary.withValues(alpha: 0.5)),
-            ),
-            title: const Text(
-              'مشاركة صورة أو وسيلة',
-              style: TextStyle(color: _goldLight, fontWeight: FontWeight.bold),
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(
-                      value: 'image',
-                      label: Text('صورة'),
-                      icon: Icon(Icons.image_rounded, size: 18),
-                    ),
-                    ButtonSegment(
-                      value: 'media',
-                      label: Text('وسيلة'),
-                      icon: Icon(Icons.link_rounded, size: 18),
-                    ),
-                  ],
-                  selected: {type},
-                  onSelectionChanged: (v) => setD(() => type = v.first),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: urlC,
-                  textDirection: TextDirection.ltr,
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
-                  decoration: InputDecoration(
-                    labelText: 'رابط URL',
-                    labelStyle: const TextStyle(color: _goldLight),
-                    hintText: 'https://...',
-                    filled: true,
-                    fillColor: _bgDark,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: capC,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: InputDecoration(
-                    labelText: 'تعليق (اختياري)',
-                    labelStyle: const TextStyle(color: _goldLight),
-                    filled: true,
-                    fillColor: _bgDark,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('إلغاء', style: TextStyle(color: _textSecondary)),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _goldPrimary,
-                  foregroundColor: _bgDark,
-                ),
-                onPressed: uploading
-                    ? null
-                    : () async {
-                        final url = urlC.text.trim();
-                        final cap = capC.text.trim();
-                        if (url.isEmpty) return;
-                        setD(() => uploading = true);
-                        try {
-                          final now = FieldValue.serverTimestamp();
-                          final preview = cap.isNotEmpty
-                              ? cap
-                              : (type == 'image' ? 'صورة مشاركة' : 'وسيلة مشاركة');
-                          await _messagesRef.add({
-                            'text': preview,
-                            'type': type,
-                            'mediaUrl': url,
-                            'mediaCaption': cap,
-                            'senderId': _currentUid,
-                            'senderName': _currentSenderName,
-                            'delivered': true,
-                            'read': false,
-                            'createdAt': now,
-                            ..._replyPayload(),
-                          });
-                          await _chatDocRef.set({
-                            'title': widget.peerName,
-                            'lastMessage': preview,
-                            'lastMessageType': type,
-                            'lastSenderId': _currentUid,
-                            'updatedAt': now,
-                          }, SetOptions(merge: true));
-                          if (mounted) setState(() => _replyingTo = null);
-                          _scrollBottom();
-                          if (ctx.mounted) Navigator.pop(ctx);
-                        } catch (_) {
-                          setD(() => uploading = false);
-                        }
-                      },
-                child: uploading
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: _bgDark),
-                      )
-                    : const Text('إرسال'),
-              ),
-            ],
-          ),
+      _messages.add(
+        _ChatItem(
+          type: MessageType.text,
+          text: cleanText,
+          time: _currentTimeString(),
+          isMe: true,
         ),
-      ),
-    );
+      );
+    });
+
+    _textController.clear();
+    _focusNode.requestFocus();
+    _scrollToBottom(jump: false);
   }
 
-  void _bgSheet() {
-    final urlC = TextEditingController(text: _userBgUrl ?? '');
-    showModalBottomSheet(
+  Future<void> _pickMedia({
+    required ImageSource source,
+    required bool isVideo,
+  }) async {
+    try {
+      XFile? pickedFile;
+
+      if (isVideo) {
+        pickedFile = await _picker.pickVideo(source: source);
+      } else {
+        int? imageQuality;
+        if (_selectedQuality == MediaQuality.low) {
+          imageQuality = 35;
+        } else if (_selectedQuality == MediaQuality.medium) {
+          imageQuality = 70;
+        } else {
+          imageQuality = 95;
+        }
+
+        pickedFile = await _picker.pickImage(
+          source: source,
+          imageQuality: imageQuality,
+        );
+      }
+
+      if (pickedFile == null || !mounted) return;
+
+      final caption = _textController.text.trim();
+      _textController.clear();
+
+      setState(() {
+        _messages.add(
+          _ChatItem(
+            type: isVideo ? MessageType.video : MessageType.image,
+            text: caption,
+            mediaPath: pickedFile!.path,
+            quality: _selectedQuality,
+            time: _currentTimeString(),
+            isMe: true,
+          ),
+        );
+      });
+
+      _scrollToBottom(jump: false);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تعذر الوصول للوسائط، تحقق من الأذونات'),
+        ),
+      );
+    }
+  }
+
+  void _openMediaSheet() {
+    showModalBottomSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: _surfaceDark,
+      backgroundColor: const Color(0xFF16161A),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) {
-          Widget tile({
-            required String id,
-            required String title,
-            required List<Color> colors,
-          }) {
-            final sel = _userBgPreset == id && urlC.text.trim().isEmpty;
-            return GestureDetector(
-              onTap: () async {
-                urlC.clear();
-                setS(() {});
-                await _saveBg(preset: id, url: '');
-              },
-              child: Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(colors: colors),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: sel ? _goldLight : _borderGold,
-                    width: sel ? 1.8 : 1,
-                  ),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return Directionality(
+              textDirection: TextDirection.rtl,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      title,
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                    const Text(
+                      'اختر جودة الوسائط',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
                     ),
-                    if (sel) const Icon(Icons.check_circle_rounded, color: _goldLight, size: 20),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      children: MediaQuality.values.map((q) {
+                        final isSelected = _selectedQuality == q;
+                        return ChoiceChip(
+                          label: Text(q.label),
+                          selected: isSelected,
+                          selectedColor: const Color(0xFFE5B94C),
+                          backgroundColor: const Color(0xFF22232B),
+                          labelStyle: TextStyle(
+                            color: isSelected
+                                ? const Color(0xFF141417)
+                                : Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          onSelected: (_) {
+                            setState(() {
+                              _selectedQuality = q;
+                            });
+                            setSheetState(() {});
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 16),
+                    ListTile(
+                      leading: const Icon(
+                        Icons.photo_library_rounded,
+                        color: Color(0xFFE5B94C),
+                      ),
+                      title: const Text(
+                        'صورة من المعرض',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        _pickMedia(source: ImageSource.gallery, isVideo: false);
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(
+                        Icons.camera_alt_rounded,
+                        color: Color(0xFFE5B94C),
+                      ),
+                      title: const Text(
+                        'التقاط صورة بالكاميرا',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        _pickMedia(source: ImageSource.camera, isVideo: false);
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(
+                        Icons.video_library_rounded,
+                        color: Color(0xFFE5B94C),
+                      ),
+                      title: const Text(
+                        'فيديو من المعرض',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        _pickMedia(source: ImageSource.gallery, isVideo: true);
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(
+                        Icons.videocam_rounded,
+                        color: Color(0xFFE5B94C),
+                      ),
+                      title: const Text(
+                        'تصوير فيديو بالكاميرا',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        _pickMedia(source: ImageSource.camera, isVideo: true);
+                      },
+                    ),
                   ],
                 ),
               ),
             );
-          }
-
-          return Directionality(
-            textDirection: TextDirection.rtl,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                18,
-                18,
-                18,
-                MediaQuery.of(ctx).viewInsets.bottom + 18,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'خلفية المحادثة',
-                    style: TextStyle(color: _goldLight, fontSize: 17, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 12),
-                  tile(
-                    id: 'obsidian_gold',
-                    title: 'سبج وذهبي',
-                    colors: const [_bgDark, _surfaceElevated],
-                  ),
-                  tile(
-                    id: 'royal_navy',
-                    title: 'كحلي ملكي',
-                    colors: const [Color(0xFF0A1224), Color(0xFF1A2B4C)],
-                  ),
-                  tile(
-                    id: 'crimson_night',
-                    title: 'عنابي ليلي',
-                    colors: const [Color(0xFF1A090D), Color(0xFF3A121C)],
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: urlC,
-                    textDirection: TextDirection.ltr,
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                    decoration: InputDecoration(
-                      labelText: 'رابط خلفية مخصصة (اختياري)',
-                      labelStyle: const TextStyle(color: _goldLight),
-                      hintText: 'https://...',
-                      filled: true,
-                      fillColor: _bgDark,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _goldPrimary,
-                      foregroundColor: _bgDark,
-                    ),
-                    onPressed: () async {
-                      final u = urlC.text.trim();
-                      await _saveBg(
-                        preset: u.isNotEmpty ? 'custom_url' : _userBgPreset,
-                        url: u,
-                      );
-                      if (ctx.mounted) Navigator.pop(ctx);
-                    },
-                    child: const Text('حفظ الخلفية'),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+          },
+        );
+      },
     );
+  }
+
+  @override
+  void dispose() {
+    _textController.dispose();
+    _focusNode.dispose();
+    _scrollController.dispose();
+    super.dispose();
   }
 
   @override
@@ -501,159 +309,235 @@ class _ChatScreenState extends State<ChatScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: _bgDark,
+        backgroundColor: const Color(0xFF0E0E10),
         appBar: AppBar(
-          backgroundColor: _surfaceDark,
+          backgroundColor: const Color(0xFF16161A),
+          foregroundColor: Colors.white,
           elevation: 0,
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 widget.peerName,
-                style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              if (widget.peerIdLabel.isNotEmpty)
-                Text(
-                  widget.peerIdLabel,
-                  style: const TextStyle(color: _textSecondary, fontSize: 12),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
                 ),
+              ),
+              Text(
+                widget.peerStatus,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFFE5B94C),
+                ),
+              ),
             ],
           ),
           actions: [
             IconButton(
-              icon: const Icon(Icons.brush_rounded, color: _goldLight),
-              onPressed: _bgSheet,
+              onPressed: widget.onAudioCall,
+              icon: const Icon(
+                Icons.call_rounded,
+                color: Color(0xFFE5B94C),
+              ),
+            ),
+            IconButton(
+              onPressed: widget.onVideoCall,
+              icon: const Icon(
+                Icons.videocam_rounded,
+                color: Colors.white70,
+              ),
             ),
           ],
         ),
         body: Column(
           children: [
             Expanded(
-              child: StreamBuilder<QuerySnapshot>(
-                stream: _messagesRef.orderBy('createdAt', descending: false).snapshots(),
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator(color: _goldPrimary));
-                  }
-                  if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                    return const Center(
-                      child: Text(
-                        'ابدأ المحادثة الآن...',
-                        style: TextStyle(color: _textSecondary),
-                      ),
-                    );
-                  }
-
-                  final docs = snapshot.data!.docs;
-
-                  return ListView.builder(
+              child: Stack(
+                children: [
+                  ListView.builder(
                     controller: _scrollController,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    itemCount: docs.length,
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 14,
+                    ),
+                    itemCount: _messages.length,
                     itemBuilder: (context, index) {
-                      final doc = docs[index];
-                      final data = doc.data() as Map<String, dynamic>;
-                      final isMe = (data['senderId'] ?? '') == _currentUid;
-                      final text = (data['text'] ?? '').toString();
-                      final time = _time(data['createdAt']);
-                      
-                      _messageKeys[doc.id] = GlobalKey();
-
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Row(
-                          mainAxisAlignment: isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
-                          children: [
-                            Container(
-                              constraints: BoxConstraints(
-                                maxWidth: MediaQuery.of(context).size.width * 0.75,
-                              ),
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: isMe ? _surfaceElevated : _surfaceDark,
-                                borderRadius: BorderRadius.only(
-                                  topLeft: const Radius.circular(16),
-                                  topRight: const Radius.circular(16),
-                                  bottomLeft: isMe ? const Radius.circular(16) : Radius.zero,
-                                  bottomRight: isMe ? Radius.zero : const Radius.circular(16),
-                                ),
-                                border: Border.all(
-                                  color: isMe ? _goldPrimary.withValues(alpha: 0.5) : _borderGold,
-                                  width: 1,
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    text,
-                                    style: const TextStyle(color: Colors.white, fontSize: 14),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Align(
-                                    alignment: Alignment.bottomLeft,
-                                    child: Text(
-                                      time,
-                                      style: const TextStyle(color: _textSecondary, fontSize: 10),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+                      final msg = _messages[index];
+                      return _MessageBubbleWidget(
+                        item: msg,
+                        onMediaLoaded: () => _scrollToBottom(jump: false),
                       );
                     },
-                  );
-                },
-              ),
-            ),
-            
-            // حقل الإدخال
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: const BoxDecoration(
-                color: _surfaceDark,
-                border: Border(top: BorderSide(color: _borderGold)),
-              ),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.attach_file_rounded, color: _goldLight),
-                    onPressed: _sendMedia,
                   ),
-                  Expanded(
-                    child: TextField(
-                      controller: _msgController,
-                      style: const TextStyle(color: Colors.white),
-                      decoration: InputDecoration(
-                        hintText: 'اكتب رسالة...',
-                        hintStyle: const TextStyle(color: _textSecondary),
-                        filled: true,
-                        fillColor: _bgDark,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
-                          borderSide: BorderSide.none,
-                        ),
+                  if (_showScrollDown)
+                    Positioned(
+                      bottom: 12,
+                      left: 14,
+                      child: FloatingActionButton.small(
+                        backgroundColor: const Color(0xFF1F222E),
+                        foregroundColor: const Color(0xFFE5B94C),
+                        onPressed: () => _scrollToBottom(jump: false),
+                        child: const Icon(Icons.keyboard_arrow_down_rounded),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  CircleAvatar(
-                    backgroundColor: _goldPrimary,
-                    child: IconButton(
-                      icon: _isSending
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: _bgDark),
-                            )
-                          : const Icon(Icons.send_rounded, color: _bgDark),
-                      onPressed: _isSending ? null : _sendText,
-                    ),
-                  ),
                 ],
+              ),
+            ),
+            _buildInputBar(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInputBar() {
+    return Container(
+      color: const Color(0xFF121215),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
+      child: Row(
+        children: [
+          IconButton(
+            onPressed: _openMediaSheet,
+            icon: const Icon(
+              Icons.attach_file_rounded,
+              color: Color(0xFFE5B94C),
+            ),
+          ),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1A1A1F),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: Colors.white12),
+              ),
+              child: TextField(
+                controller: _textController,
+                focusNode: _focusNode,
+                style: const TextStyle(color: Colors.white),
+                maxLines: 4,
+                minLines: 1,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => _sendTextMessage(),
+                decoration: const InputDecoration(
+                  hintText: 'اكتب رسالة...',
+                  hintStyle: TextStyle(color: Colors.white54),
+                  border: InputBorder.none,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          CircleAvatar(
+            radius: 22,
+            backgroundColor: const Color(0xFFE5B94C),
+            child: IconButton(
+              onPressed: _sendTextMessage,
+              icon: const Icon(
+                Icons.send_rounded,
+                color: Color(0xFF141417),
+                size: 20,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MessageBubbleWidget extends StatelessWidget {
+  final _ChatItem item;
+  final VoidCallback? onMediaLoaded;
+
+  const _MessageBubbleWidget({
+    required this.item,
+    this.onMediaLoaded,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final maxBubbleWidth = MediaQuery.of(context).size.width * 0.78;
+
+    return Align(
+      alignment: item.isMe ? Alignment.centerLeft : Alignment.centerRight,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(10),
+        constraints: BoxConstraints(maxWidth: maxBubbleWidth),
+        decoration: BoxDecoration(
+          color: item.isMe ? const Color(0xFF1E2230) : const Color(0xFF17181E),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: item.isMe
+                ? const Color(0xFFE5B94C).withValues(alpha: 0.45)
+                : Colors.white12,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (item.type == MessageType.image && item.mediaPath != null) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.file(
+                  File(item.mediaPath!),
+                  fit: BoxFit.cover,
+                  frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+                    if (frame != null || wasSynchronouslyLoaded) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        onMediaLoaded?.call();
+                      });
+                    }
+                    return child;
+                  },
+                ),
+              ),
+              if (item.quality != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'الجودة: ${item.quality!.label}',
+                  style: const TextStyle(
+                    color: Color(0xFFE5B94C),
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+              if (item.text.isNotEmpty) const SizedBox(height: 6),
+            ],
+            if (item.type == MessageType.video && item.mediaPath != null) ...[
+              _VideoMessagePlayer(
+                filePath: item.mediaPath!,
+                onInitialized: onMediaLoaded,
+              ),
+              if (item.quality != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'الجودة: ${item.quality!.label}',
+                  style: const TextStyle(
+                    color: Color(0xFFE5B94C),
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+              if (item.text.isNotEmpty) const SizedBox(height: 6),
+            ],
+            if (item.text.isNotEmpty)
+              Text(
+                item.text,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                ),
+              ),
+            const SizedBox(height: 4),
+            Text(
+              item.time,
+              style: const TextStyle(
+                color: Colors.white54,
+                fontSize: 11,
               ),
             ),
           ],
@@ -661,4 +545,118 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
     );
   }
+}
+
+class _VideoMessagePlayer extends StatefulWidget {
+  final String filePath;
+  final VoidCallback? onInitialized;
+
+  const _VideoMessagePlayer({
+    required this.filePath,
+    this.onInitialized,
+  });
+
+  @override
+  State<_VideoMessagePlayer> createState() => _VideoMessagePlayerState();
+}
+
+class _VideoMessagePlayerState extends State<_VideoMessagePlayer> {
+  late final VideoPlayerController _controller;
+  bool _isReady = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = VideoPlayerController.file(File(widget.filePath))
+      ..initialize().then((_) {
+        if (!mounted) return;
+        setState(() {
+          _isReady = true;
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          widget.onInitialized?.call();
+        });
+      });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _togglePlay() {
+    if (!_isReady) return;
+    setState(() {
+      if (_controller.value.isPlaying) {
+        _controller.pause();
+      } else {
+        _controller.play();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_isReady) {
+      return Container(
+        height: 160,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: Colors.black26,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: const CircularProgressIndicator(
+          color: Color(0xFFE5B94C),
+        ),
+      );
+    }
+
+    return GestureDetector(
+      onTap: _togglePlay,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: AspectRatio(
+              aspectRatio: _controller.value.aspectRatio == 0
+                  ? 16 / 9
+                  : _controller.value.aspectRatio,
+              child: VideoPlayer(_controller),
+            ),
+          ),
+          CircleAvatar(
+            radius: 24,
+            backgroundColor: Colors.black54,
+            child: Icon(
+              _controller.value.isPlaying
+                  ? Icons.pause_rounded
+                  : Icons.play_arrow_rounded,
+              color: const Color(0xFFE5B94C),
+              size: 30,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChatItem {
+  final MessageType type;
+  final String text;
+  final String? mediaPath;
+  final MediaQuality? quality;
+  final String time;
+  final bool isMe;
+
+  const _ChatItem({
+    required this.type,
+    required this.text,
+    this.mediaPath,
+    this.quality,
+    required this.time,
+    required this.isMe,
+  });
 }
