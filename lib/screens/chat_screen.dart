@@ -4,13 +4,21 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../widgets/message_bubble.dart';
+import 'chat_wallpaper_screen.dart'; // شاشة الخلفيات
 
 class ChatScreen extends StatefulWidget {
   final String chatId;
   final String peerName;
+  final String peerIdLabel; // أضفنا هذا المتغير لحل الخطأ
 
-  const ChatScreen({super.key, required this.chatId, required this.peerName});
+  const ChatScreen({
+    super.key,
+    required this.chatId,
+    required this.peerName,
+    required this.peerIdLabel,
+  });
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -27,17 +35,34 @@ class _ChatScreenState extends State<ChatScreen> {
   String? _replyToId;
   String? _replyToText;
   String? _editingId;
+  Color _backgroundColor = const Color(0xFF0E0E10);
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBackground();
+  }
+
+  Future<void> _loadBackground() async {
+    final prefs = await SharedPreferences.getInstance();
+    final index = prefs.getInt('wallpaper_${widget.chatId}') ?? 0;
+    final colors = [
+      const Color(0xFF0E0E10), // الداكن الحالي
+      const Color(0xFF1E2A38), // أزرق داكن
+      const Color(0xFF1E2A24), // أخضر داكن
+      const Color(0xFF2A1E2A), // بنفسجي داكن
+    ];
+    if (mounted) setState(() => _backgroundColor = colors[index]);
+  }
 
   Future<void> _sendTextMessage() async {
     final text = _textController.text.trim();
     if (text.isEmpty) return;
 
     if (_editingId != null) {
-      // تعديل رسالة
       await _firestore.collection('chats').doc(widget.chatId).collection('messages').doc(_editingId).update({'text': text});
-      setState(() { _editingId = null; });
+      setState(() => _editingId = null);
     } else {
-      // إرسال رسالة جديدة
       await _firestore.collection('chats').doc(widget.chatId).collection('messages').add({
         'type': 'text',
         'text': text,
@@ -46,6 +71,11 @@ class _ChatScreenState extends State<ChatScreen> {
         'repliedTo': _replyToId,
         'repliedText': _replyToText,
         'isStarred': false,
+      });
+      // تحديث آخر رسالة في الشات الرئيسي
+      await _firestore.collection('chats').doc(widget.chatId).update({
+        'lastMessage': text,
+        'updatedAt': FieldValue.serverTimestamp(),
       });
     }
 
@@ -74,9 +104,14 @@ class _ChatScreenState extends State<ChatScreen> {
         'repliedText': _replyToText,
         'isStarred': false,
       });
+      
+      await _firestore.collection('chats').doc(widget.chatId).update({
+        'lastMessage': '📷 صورة',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
       _scrollToBottom();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('فشل: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('فشل رفع الصورة: $e')));
     } finally {
       if (mounted) setState(() => _isUploading = false);
     }
@@ -97,7 +132,7 @@ class _ChatScreenState extends State<ChatScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFF0E0E10),
+        backgroundColor: _backgroundColor, // خلفية قابلة للتغيير
         appBar: AppBar(
           backgroundColor: const Color(0xFF16161A),
           foregroundColor: Colors.white,
@@ -106,22 +141,30 @@ class _ChatScreenState extends State<ChatScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(widget.peerName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              const Text('متصل الآن', style: TextStyle(fontSize: 12, color: Color(0xFFE5B94C))),
+              Text(widget.peerIdLabel, style: const TextStyle(fontSize: 12, color: Color(0xFFE5B84B))), // عرض الكود هنا
             ],
           ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.wallpaper_rounded, color: Color(0xFFE5B84B)),
+              onPressed: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => ChatWallpaperScreen(chatId: widget.chatId)));
+                _loadBackground();
+              },
+            ),
+          ],
         ),
         body: Column(
           children: [
-            if (_isUploading) const LinearProgressIndicator(color: Color(0xFFE5B94C)),
+            if (_isUploading) const LinearProgressIndicator(color: Color(0xFFE5B84B)),
             
-            // شريط الرد (يظهر عند الرد على رسالة)
             if (_replyToText != null)
               Container(
                 padding: const EdgeInsets.all(8),
                 color: const Color(0xFF1E2230),
                 child: Row(
                   children: [
-                    const Icon(Icons.reply_rounded, color: Color(0xFFE5B94C)),
+                    const Icon(Icons.reply_rounded, color: Color(0xFFE5B84B)),
                     const SizedBox(width: 8),
                     Expanded(child: Text('الرد على: $_replyToText', style: const TextStyle(color: Colors.white70), maxLines: 1, overflow: TextOverflow.ellipsis)),
                     IconButton(icon: const Icon(Icons.close, color: Colors.white54), onPressed: () => setState(() { _replyToText = null; _replyToId = null; })),
@@ -147,6 +190,8 @@ class _ChatScreenState extends State<ChatScreen> {
                       return aTime.compareTo(bTime);
                     });
 
+                  WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+
                   return ListView.builder(
                     controller: _scrollController,
                     padding: const EdgeInsets.all(12),
@@ -169,32 +214,27 @@ class _ChatScreenState extends State<ChatScreen> {
                         time: time,
                         type: type,
                         isStarred: msgData['isStarred'] ?? false,
-                        // ربط التفاعلات
                         onReact: (emoji) async {
                           await _firestore.collection('chats').doc(widget.chatId).collection('messages').doc(doc.id).update({'reaction': emoji});
                         },
-                        // ربط الرد
                         onReply: () {
                           setState(() {
                             _replyToId = doc.id;
                             _replyToText = msgData['text'];
                           });
                         },
-                        // ربط التعديل
                         onEdit: () {
                           setState(() {
                             _editingId = doc.id;
                             _textController.text = msgData['text'];
                           });
                         },
-                        // ربط التحويل (في هذا المثال سنقوم فقط بنسخه للرد)
                         onForward: () {
                           setState(() {
                             _textController.text = msgData['text'] ?? '';
                           });
-                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم نسخ الرسالة للتحويل، اختر محادثة أخرى')));
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم النسخ للتحويل')));
                         },
-                        // ربط النجمة
                         onStar: () async {
                           await _firestore.collection('chats').doc(widget.chatId).collection('messages').doc(doc.id).update({'isStarred': !(msgData['isStarred'] ?? false)});
                         },
@@ -218,7 +258,7 @@ class _ChatScreenState extends State<ChatScreen> {
         padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
         child: Row(
           children: [
-            IconButton(onPressed: _isUploading ? null : _sendImage, icon: const Icon(Icons.attach_file_rounded, color: Color(0xFFE5B94C))),
+            IconButton(onPressed: _isUploading ? null : _sendImage, icon: const Icon(Icons.attach_file_rounded, color: Color(0xFFE5B84B))),
             Expanded(
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -241,7 +281,7 @@ class _ChatScreenState extends State<ChatScreen> {
             const SizedBox(width: 8),
             CircleAvatar(
               radius: 22,
-              backgroundColor: const Color(0xFFE5B94C),
+              backgroundColor: const Color(0xFFE5B84B),
               child: IconButton(
                 onPressed: _sendTextMessage,
                 icon: Icon(_editingId != null ? Icons.check_rounded : Icons.send_rounded, color: const Color(0xFF141417), size: 20),
