@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
+import '../widgets/message_bubble.dart'; // استدعاء ملف الفقاعة الجديد
 
 class ChatScreen extends StatefulWidget {
   final String chatId;
@@ -28,64 +29,41 @@ class _ChatScreenState extends State<ChatScreen> {
 
   bool _isUploading = false;
 
-  // إرسال رسالة نصية
   Future<void> _sendTextMessage() async {
     final text = _textController.text.trim();
     if (text.isEmpty) return;
-
     _textController.clear();
 
-    await _firestore
-        .collection('chats')
-        .doc(widget.chatId)
-        .collection('messages')
-        .add({
+    await _firestore.collection('chats').doc(widget.chatId).collection('messages').add({
       'type': 'text',
       'text': text,
       'senderId': _auth.currentUser?.uid ?? 'unknown',
       'timestamp': FieldValue.serverTimestamp(),
     });
-
     _scrollToBottom();
   }
 
-  // إرسال صورة
   Future<void> _sendImage() async {
-    final XFile? image = await _picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 70,
-    );
-
+    final XFile? image = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 70);
     if (image == null) return;
 
     setState(() => _isUploading = true);
-
     try {
       final file = File(image.path);
-      final ref = FirebaseStorage.instance
-          .ref()
-          .child('chats/${widget.chatId}/${DateTime.now().millisecondsSinceEpoch}.jpg');
-
+      final ref = FirebaseStorage.instance.ref().child('chats/${widget.chatId}/${DateTime.now().millisecondsSinceEpoch}.jpg');
       await ref.putFile(file);
       final imageUrl = await ref.getDownloadURL();
 
-      await _firestore
-          .collection('chats')
-          .doc(widget.chatId)
-          .collection('messages')
-          .add({
+      await _firestore.collection('chats').doc(widget.chatId).collection('messages').add({
         'type': 'image',
         'text': '',
         'imageUrl': imageUrl,
         'senderId': _auth.currentUser?.uid ?? 'unknown',
         'timestamp': FieldValue.serverTimestamp(),
       });
-
       _scrollToBottom();
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('فشل رفع الصورة: $e')),
-      );
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('فشل رفع الصورة: $e')));
     } finally {
       if (mounted) setState(() => _isUploading = false);
     }
@@ -94,11 +72,7 @@ class _ChatScreenState extends State<ChatScreen> {
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
-        _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
-        );
+        _scrollController.animateTo(_scrollController.position.maxScrollExtent, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
       }
     });
   }
@@ -118,36 +92,25 @@ class _ChatScreenState extends State<ChatScreen> {
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(widget.peerName,
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              const Text('متصل الآن',
-                  style: TextStyle(fontSize: 12, color: Color(0xFFE5B94C))),
+              Text(widget.peerName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              const Text('متصل الآن', style: TextStyle(fontSize: 12, color: Color(0xFFE5B94C))),
             ],
           ),
         ),
         body: Column(
           children: [
-            if (_isUploading)
-              const LinearProgressIndicator(color: Color(0xFFE5B94C)),
+            if (_isUploading) const LinearProgressIndicator(color: Color(0xFFE5B94C)),
             Expanded(
               child: StreamBuilder<QuerySnapshot>(
-                stream: _firestore
-                    .collection('chats')
-                    .doc(widget.chatId)
-                    .collection('messages')
-                    .snapshots(), // التحديث هنا: بدون ترتيب معقد لمنع التعليق
+                stream: _firestore.collection('chats').doc(widget.chatId).collection('messages').snapshots(),
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {
                     return const Center(child: CircularProgressIndicator(color: Color(0xFFE5B94C)));
                   }
                   if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                    return const Center(
-                      child: Text('لا توجد رسائل بعد.',
-                          style: TextStyle(color: Colors.white54)),
-                    );
+                    return const Center(child: Text('لا توجد رسائل بعد.', style: TextStyle(color: Colors.white54)));
                   }
 
-                  // ترتيب الرسائل يدوياً بالكود لضمان عدم التعليق
                   final messages = snapshot.data!.docs.toList()
                     ..sort((a, b) {
                       final aTime = (a.data() as Map)['timestamp'] as Timestamp?;
@@ -158,7 +121,6 @@ class _ChatScreenState extends State<ChatScreen> {
                       return aTime.compareTo(bTime);
                     });
 
-                  // النزول لأسفل الشاشة عند وصول رسالة جديدة
                   WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
 
                   return ListView.builder(
@@ -176,60 +138,19 @@ class _ChatScreenState extends State<ChatScreen> {
                         time = '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
                       }
 
-                      return _buildMessageBubble(msgData, isMe, time, type);
+                      // هنا نستخدم الـ Widget الجديد
+                      return MessageBubble(
+                        data: msgData,
+                        isMe: isMe,
+                        time: time,
+                        type: type,
+                      );
                     },
                   );
                 },
               ),
             ),
             _buildInputBar(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMessageBubble(Map<String, dynamic> data, bool isMe, String time, String type) {
-    return Align(
-      alignment: isMe ? Alignment.centerLeft : Alignment.centerRight,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(8),
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
-        decoration: BoxDecoration(
-          color: isMe ? const Color(0xFF1E2230) : const Color(0xFF17181E),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isMe ? const Color(0xFFE5B94C).withValues(alpha: 0.45) : Colors.white12,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (type == 'image' && data['imageUrl'] != null)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Image.network(
-                  data['imageUrl'],
-                  width: 200,
-                  fit: BoxFit.cover,
-                  loadingBuilder: (context, child, loadingProgress) {
-                    if (loadingProgress == null) return child;
-                    return const SizedBox(
-                      width: 200, height: 150,
-                      child: Center(child: CircularProgressIndicator(color: Color(0xFFE5B94C))),
-                    );
-                  },
-                ),
-              ),
-            if (type == 'text')
-              Text(data['text'] ?? '', style: const TextStyle(color: Colors.white, fontSize: 15)),
-            const SizedBox(height: 4),
-            Text(
-              '\u2066$time\u2069',
-              textDirection: TextDirection.ltr,
-              style: const TextStyle(color: Colors.white54, fontSize: 11),
-            ),
           ],
         ),
       ),
@@ -249,12 +170,8 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
             Expanded(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1A1A1F),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: Colors.white12),
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(color: const Color(0xFF1A1A1F), borderRadius: BorderRadius.circular(24), border: Border.all(color: Colors.white12)),
                 child: TextField(
                   controller: _textController,
                   style: const TextStyle(color: Colors.white),
@@ -262,11 +179,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   textInputAction: TextInputAction.newline,
                   maxLines: null,
                   minLines: 1,
-                  decoration: const InputDecoration(
-                    hintText: 'اكتب رسالة...',
-                    hintStyle: TextStyle(color: Colors.white54),
-                    border: InputBorder.none,
-                  ),
+                  decoration: const InputDecoration(hintText: 'اكتب رسالة...', hintStyle: TextStyle(color: Colors.white54), border: InputBorder.none),
                 ),
               ),
             ),
