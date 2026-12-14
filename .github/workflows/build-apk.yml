@@ -33,25 +33,19 @@ jobs:
           rm -rf android
           flutter create . --platforms=android --project-name kiro_app --org com.example
 
-      - name: Force Kotlin 2.0.21 in Gradle
+      - name: Force Kotlin 1.9.22 in Gradle
         run: |
-          echo "🔧 Setting Kotlin version to 2.0.21..."
-          
-          # settings.gradle (Groovy)
+          echo "🔧 Setting Kotlin version to 1.9.22..."
           if [ -f android/settings.gradle ]; then
-            sed -i 's|id "org.jetbrains.kotlin.android" version "[^"]*" apply false|id "org.jetbrains.kotlin.android" version "2.0.21" apply false|g' android/settings.gradle
+            sed -i 's|id "org.jetbrains.kotlin.android" version "[^"]*" apply false|id "org.jetbrains.kotlin.android" version "1.9.22" apply false|g' android/settings.gradle
             cat android/settings.gradle
           fi
-          
-          # settings.gradle.kts (Kotlin DSL)
           if [ -f android/settings.gradle.kts ]; then
-            sed -i 's|id("org.jetbrains.kotlin.android") version "[^"]*" apply false|id("org.jetbrains.kotlin.android") version "2.0.21" apply false|g' android/settings.gradle.kts
+            sed -i 's|id("org.jetbrains.kotlin.android") version "[^"]*" apply false|id("org.jetbrains.kotlin.android") version "1.9.22" apply false|g' android/settings.gradle.kts
             cat android/settings.gradle.kts
           fi
-          
-          # build.gradle (ext.kotlin_version) - احتياطي
           if [ -f android/build.gradle ]; then
-            sed -i "s|ext.kotlin_version = .*|ext.kotlin_version = '2.0.21'|g" android/build.gradle
+            sed -i "s|ext.kotlin_version = .*|ext.kotlin_version = '1.9.22'|g" android/build.gradle
           fi
 
       - name: Create and Verify google-services.json
@@ -83,6 +77,11 @@ jobs:
           if [ -f android/settings.gradle.kts ]; then
             sed -i '/dev.flutter.flutter-plugin-loader/a \    id("com.google.gms.google-services") version "4.4.2" apply false' android/settings.gradle.kts
           fi
+
+      - name: Fix aapt2 issue
+        run: |
+          echo "sdk.dir=/usr/local/lib/android/sdk" > android/local.properties
+          echo "flutter.sdk=$FLUTTER_ROOT" >> android/local.properties
 
       - name: Clean Project
         run: flutter clean
