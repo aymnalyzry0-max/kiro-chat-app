@@ -33,6 +33,27 @@ jobs:
           rm -rf android
           flutter create . --platforms=android --project-name kiro_app --org com.example
 
+      - name: Force Kotlin 2.0.21 in Gradle
+        run: |
+          echo "🔧 Setting Kotlin version to 2.0.21..."
+          
+          # settings.gradle (Groovy)
+          if [ -f android/settings.gradle ]; then
+            sed -i 's|id "org.jetbrains.kotlin.android" version "[^"]*" apply false|id "org.jetbrains.kotlin.android" version "2.0.21" apply false|g' android/settings.gradle
+            cat android/settings.gradle
+          fi
+          
+          # settings.gradle.kts (Kotlin DSL)
+          if [ -f android/settings.gradle.kts ]; then
+            sed -i 's|id("org.jetbrains.kotlin.android") version "[^"]*" apply false|id("org.jetbrains.kotlin.android") version "2.0.21" apply false|g' android/settings.gradle.kts
+            cat android/settings.gradle.kts
+          fi
+          
+          # build.gradle (ext.kotlin_version) - احتياطي
+          if [ -f android/build.gradle ]; then
+            sed -i "s|ext.kotlin_version = .*|ext.kotlin_version = '2.0.21'|g" android/build.gradle
+          fi
+
       - name: Create and Verify google-services.json
         run: |
           mkdir -p android/app
@@ -43,7 +64,7 @@ jobs:
           fi
 
           if [ ! -f "android/app/google-services.json" ]; then
-            echo "❌ ERROR: android/app/google-services.json is missing! Add GOOGLE_SERVICES_JSON secret or file."
+            echo "❌ ERROR: android/app/google-services.json is missing!"
             exit 1
           fi
 
