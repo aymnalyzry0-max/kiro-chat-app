@@ -25,7 +25,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.0'
+          flutter-version: '3.27.0'
           channel: 'stable'
 
       - name: Force Clean Android Directory
@@ -33,19 +33,24 @@ jobs:
           rm -rf android
           flutter create . --platforms=android --project-name kiro_app --org com.example
 
-      - name: Force Kotlin 1.9.22 in Gradle
+          # خفض SDK إلى 34 لتجنب مشكلة aapt2 مع android-35
+          sed -i 's/compileSdk = 35/compileSdk = 34/g' android/app/build.gradle.kts || true
+          sed -i 's/targetSdk = 35/targetSdk = 34/g' android/app/build.gradle.kts || true
+          sed -i 's/compileSdk 35/compileSdk 34/g' android/app/build.gradle || true
+          sed -i 's/targetSdk 35/targetSdk 34/g' android/app/build.gradle || true
+          sed -i 's/compileSdkVersion 35/compileSdkVersion 34/g' android/app/build.gradle || true
+          sed -i 's/targetSdkVersion 35/targetSdkVersion 34/g' android/app/build.gradle || true
+
+      - name: Force Kotlin 1.9.24
         run: |
-          echo "🔧 Setting Kotlin version to 1.9.22..."
-          if [ -f android/settings.gradle ]; then
-            sed -i 's|id "org.jetbrains.kotlin.android" version "[^"]*" apply false|id "org.jetbrains.kotlin.android" version "1.9.22" apply false|g' android/settings.gradle
-            cat android/settings.gradle
-          fi
           if [ -f android/settings.gradle.kts ]; then
-            sed -i 's|id("org.jetbrains.kotlin.android") version "[^"]*" apply false|id("org.jetbrains.kotlin.android") version "1.9.22" apply false|g' android/settings.gradle.kts
-            cat android/settings.gradle.kts
+            sed -i 's|id("org.jetbrains.kotlin.android") version "[^"]*" apply false|id("org.jetbrains.kotlin.android") version "1.9.24" apply false|g' android/settings.gradle.kts
+          fi
+          if [ -f android/settings.gradle ]; then
+            sed -i 's|id "org.jetbrains.kotlin.android" version "[^"]*" apply false|id "org.jetbrains.kotlin.android" version "1.9.24" apply false|g' android/settings.gradle
           fi
           if [ -f android/build.gradle ]; then
-            sed -i "s|ext.kotlin_version = .*|ext.kotlin_version = '1.9.22'|g" android/build.gradle
+            sed -i "s|ext.kotlin_version = .*|ext.kotlin_version = '1.9.24'|g" android/build.gradle
           fi
 
       - name: Create and Verify google-services.json
@@ -77,11 +82,6 @@ jobs:
           if [ -f android/settings.gradle.kts ]; then
             sed -i '/dev.flutter.flutter-plugin-loader/a \    id("com.google.gms.google-services") version "4.4.2" apply false' android/settings.gradle.kts
           fi
-
-      - name: Fix aapt2 issue
-        run: |
-          echo "sdk.dir=/usr/local/lib/android/sdk" > android/local.properties
-          echo "flutter.sdk=$FLUTTER_ROOT" >> android/local.properties
 
       - name: Clean Project
         run: flutter clean
