@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../widgets/message_bubble.dart';
+import '../services/storage_service.dart';
 import 'chat_wallpaper_screen.dart';
 import 'group_info_screen.dart';
 
@@ -106,27 +107,26 @@ class _ChatScreenState extends State<ChatScreen> {
     _scrollToBottom();
   }
 
+  // ✅ إرسال صورة عبر Supabase Storage (HD)
   Future<void> _sendImage() async {
     final XFile? image = await _picker.pickImage(
       source: ImageSource.gallery,
-      imageQuality: 30,
-      maxWidth: 600,
-      maxHeight: 600,
+      imageQuality: 90,
     );
     if (image == null) return;
 
     setState(() => _isUploading = true);
     try {
-      final bytes = await File(image.path).readAsBytes();
-      if (bytes.length > 900 * 1024) {
+      final file = File(image.path);
+      final url = await StorageService.uploadImage(file);
+      if (url == null) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('الصورة كبيرة جداً، اختر صورة أصغر')),
+            const SnackBar(content: Text('فشل رفع الصورة، تحقق من الاتصال')),
           );
         }
         return;
       }
-      final base64Image = base64Encode(bytes);
 
       await _firestore
           .collection('chats')
@@ -135,7 +135,7 @@ class _ChatScreenState extends State<ChatScreen> {
           .add({
         'type': 'image',
         'text': '',
-        'imageBase64': base64Image,
+        'imageUrl': url,
         'senderId': _auth.currentUser?.uid ?? 'unknown',
         'timestamp': FieldValue.serverTimestamp(),
         'repliedTo': _replyToId,
