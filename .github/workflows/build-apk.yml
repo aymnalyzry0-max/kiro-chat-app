@@ -33,7 +33,6 @@ jobs:
           rm -rf android
           flutter create . --platforms=android --project-name kiro_app --org com.example
 
-          # خفض SDK إلى 34 لتجنب مشكلة aapt2 مع android-35
           sed -i 's/compileSdk = 35/compileSdk = 34/g' android/app/build.gradle.kts || true
           sed -i 's/targetSdk = 35/targetSdk = 34/g' android/app/build.gradle.kts || true
           sed -i 's/compileSdk 35/compileSdk 34/g' android/app/build.gradle || true
@@ -82,6 +81,17 @@ jobs:
           if [ -f android/settings.gradle.kts ]; then
             sed -i '/dev.flutter.flutter-plugin-loader/a \    id("com.google.gms.google-services") version "4.4.2" apply false' android/settings.gradle.kts
           fi
+
+      # ✅ الخطوة الجديدة (Supabase)
+      - name: Generate Supabase config
+        run: |
+          cat << EOF > lib/services/supabase_config.dart
+          class SupabaseConfig {
+            static const String url = '${{ secrets.SUPABASE_URL }}';
+            static const String anonKey = '${{ secrets.SUPABASE_ANON_KEY }}';
+          }
+          EOF
+          cat lib/services/supabase_config.dart
 
       - name: Clean Project
         run: flutter clean
