@@ -1,12 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../widgets/message_bubble.dart';
-import 'chat_wallpaper_screen.dart'; // ربط شاشة الخلفيات
+import 'chat_wallpaper_screen.dart';
+import 'group_info_screen.dart';
 
 class ChatScreen extends StatefulWidget {
   final String chatId;
@@ -35,8 +36,7 @@ class _ChatScreenState extends State<ChatScreen> {
   String? _replyToId;
   String? _replyToText;
   String? _editingId;
-  
-  // متغيرات الخلفية
+
   Color _backgroundColor = const Color(0xFF0E0E10);
   String? _backgroundImage;
 
@@ -46,17 +46,16 @@ class _ChatScreenState extends State<ChatScreen> {
     _loadBackground();
   }
 
-  // تحميل الخلفية (سواء لون أو صورة)
   Future<void> _loadBackground() async {
     final prefs = await SharedPreferences.getInstance();
     final index = prefs.getInt('wallpaper_${widget.chatId}') ?? 0;
     final imgPath = prefs.getString('wallpaper_img_${widget.chatId}');
-    
+
     final colors = [
-      const Color(0xFF0E0E10), // داكن
-      const Color(0xFF1E2A38), // أزرق
-      const Color(0xFF1E2A24), // أخضر
-      const Color(0xFF2A1E2A), // بنفسجي
+      const Color(0xFF0E0E10),
+      const Color(0xFF1E2A38),
+      const Color(0xFF1E2A24),
+      const Color(0xFF2A1E2A),
     ];
 
     if (mounted) {
@@ -72,10 +71,19 @@ class _ChatScreenState extends State<ChatScreen> {
     if (text.isEmpty) return;
 
     if (_editingId != null) {
-      await _firestore.collection('chats').doc(widget.chatId).collection('messages').doc(_editingId).update({'text': text});
+      await _firestore
+          .collection('chats')
+          .doc(widget.chatId)
+          .collection('messages')
+          .doc(_editingId)
+          .update({'text': text});
       setState(() => _editingId = null);
     } else {
-      await _firestore.collection('chats').doc(widget.chatId).collection('messages').add({
+      await _firestore
+          .collection('chats')
+          .doc(widget.chatId)
+          .collection('messages')
+          .add({
         'type': 'text',
         'text': text,
         'senderId': _auth.currentUser?.uid ?? 'unknown',
@@ -91,38 +99,62 @@ class _ChatScreenState extends State<ChatScreen> {
     }
 
     _textController.clear();
-    setState(() { _replyToId = null; _replyToText = null; });
+    setState(() {
+      _replyToId = null;
+      _replyToText = null;
+    });
     _scrollToBottom();
   }
 
   Future<void> _sendImage() async {
-    final XFile? image = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 70);
+    final XFile? image = await _picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 30,
+      maxWidth: 600,
+      maxHeight: 600,
+    );
     if (image == null) return;
 
     setState(() => _isUploading = true);
     try {
-      final ref = FirebaseStorage.instance.ref().child('chats/${widget.chatId}/${DateTime.now().millisecondsSinceEpoch}.jpg');
-      await ref.putFile(File(image.path));
-      final imageUrl = await ref.getDownloadURL();
+      final bytes = await File(image.path).readAsBytes();
+      if (bytes.length > 900 * 1024) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('الصورة كبيرة جداً، اختر صورة أصغر')),
+          );
+        }
+        return;
+      }
+      final base64Image = base64Encode(bytes);
 
-      await _firestore.collection('chats').doc(widget.chatId).collection('messages').add({
+      await _firestore
+          .collection('chats')
+          .doc(widget.chatId)
+          .collection('messages')
+          .add({
         'type': 'image',
         'text': '',
-        'imageUrl': imageUrl,
+        'imageBase64': base64Image,
         'senderId': _auth.currentUser?.uid ?? 'unknown',
         'timestamp': FieldValue.serverTimestamp(),
         'repliedTo': _replyToId,
         'repliedText': _replyToText,
         'isStarred': false,
       });
-      
+
       await _firestore.collection('chats').doc(widget.chatId).update({
         'lastMessage': '📷 صورة',
         'updatedAt': FieldValue.serverTimestamp(),
       });
+
       _scrollToBottom();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('فشل رفع الصورة: $e')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('فشل إرسال الصورة: $e')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isUploading = false);
     }
@@ -131,7 +163,11 @@ class _ChatScreenState extends State<ChatScreen> {
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
-        _scrollController.animateTo(_scrollController.position.maxScrollExtent, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
       }
     });
   }
@@ -143,7 +179,7 @@ class _ChatScreenState extends State<ChatScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: _backgroundColor, // اللون الأساسي
+        backgroundColor: _backgroundColor,
         appBar: AppBar(
           backgroundColor: const Color(0xFF16161A),
           foregroundColor: Colors.white,
@@ -151,36 +187,61 @@ class _ChatScreenState extends State<ChatScreen> {
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(widget.peerName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              Text(widget.peerIdLabel, style: const TextStyle(fontSize: 12, color: Color(0xFFE5B84B))),
+              Text(
+                widget.peerName,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              Text(
+                widget.peerIdLabel,
+                style: const TextStyle(fontSize: 12, color: Color(0xFFE5B84B)),
+              ),
             ],
           ),
           actions: [
+            StreamBuilder<DocumentSnapshot>(
+              stream: _firestore.collection('chats').doc(widget.chatId).snapshots(),
+              builder: (context, snap) {
+                final isGroup = (snap.data?.data() as Map?)?['isGroup'] == true;
+                if (!isGroup) return const SizedBox.shrink();
+                return IconButton(
+                  icon: const Icon(Icons.group_rounded, color: Color(0xFFE5B84B)),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => GroupInfoScreen(chatId: widget.chatId),
+                    ),
+                  ),
+                );
+              },
+            ),
             IconButton(
               icon: const Icon(Icons.wallpaper_rounded, color: Color(0xFFE5B84B)),
               onPressed: () async {
-                // فتح شاشة الخلفيات ثم تحديث الحالة فوراً
-                await Navigator.push(context, MaterialPageRoute(builder: (_) => ChatWallpaperScreen(chatId: widget.chatId)));
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ChatWallpaperScreen(chatId: widget.chatId),
+                  ),
+                );
                 _loadBackground();
               },
             ),
           ],
         ),
-        // هنا نضع الحاوية للخلفية
         body: Container(
           decoration: _backgroundImage != null
               ? BoxDecoration(
                   image: DecorationImage(
                     image: FileImage(File(_backgroundImage!)),
                     fit: BoxFit.cover,
-                    opacity: 0.4, // شفافية الصورة
+                    opacity: 0.4,
                   ),
                 )
-              : null, // إذا لم توجد صورة نستخدم لون الخلفية
+              : null,
           child: Column(
             children: [
-              if (_isUploading) const LinearProgressIndicator(color: Color(0xFFE5B84B)),
-              
+              if (_isUploading)
+                const LinearProgressIndicator(color: Color(0xFFE5B84B)),
               if (_replyToText != null)
                 Container(
                   padding: const EdgeInsets.all(8),
@@ -189,18 +250,37 @@ class _ChatScreenState extends State<ChatScreen> {
                     children: [
                       const Icon(Icons.reply_rounded, color: Color(0xFFE5B84B)),
                       const SizedBox(width: 8),
-                      Expanded(child: Text('الرد على: $_replyToText', style: const TextStyle(color: Colors.white70), maxLines: 1, overflow: TextOverflow.ellipsis)),
-                      IconButton(icon: const Icon(Icons.close, color: Colors.white54), onPressed: () => setState(() { _replyToText = null; _replyToId = null; })),
+                      Expanded(
+                        child: Text(
+                          'الرد على: $_replyToText',
+                          style: const TextStyle(color: Colors.white70),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, color: Colors.white54),
+                        onPressed: () => setState(() {
+                          _replyToText = null;
+                          _replyToId = null;
+                        }),
+                      ),
                     ],
                   ),
                 ),
-
               Expanded(
                 child: StreamBuilder<QuerySnapshot>(
-                  stream: _firestore.collection('chats').doc(widget.chatId).collection('messages').snapshots(),
+                  stream: _firestore
+                      .collection('chats')
+                      .doc(widget.chatId)
+                      .collection('messages')
+                      .snapshots(),
                   builder: (context, snapshot) {
                     if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                      return const Center(child: Text('لا توجد رسائل بعد.', style: TextStyle(color: Colors.white54)));
+                      return const Center(
+                        child: Text('لا توجد رسائل بعد.',
+                            style: TextStyle(color: Colors.white54)),
+                      );
                     }
 
                     final messages = snapshot.data!.docs.toList()
@@ -213,7 +293,8 @@ class _ChatScreenState extends State<ChatScreen> {
                         return aTime.compareTo(bTime);
                       });
 
-                    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+                    WidgetsBinding.instance
+                        .addPostFrameCallback((_) => _scrollToBottom());
 
                     return ListView.builder(
                       controller: _scrollController,
@@ -224,11 +305,12 @@ class _ChatScreenState extends State<ChatScreen> {
                         final msgData = doc.data() as Map<String, dynamic>;
                         final isMe = msgData['senderId'] == currentUserId;
                         final type = msgData['type'] ?? 'text';
-                        
+
                         String time = '';
                         if (msgData['timestamp'] != null) {
                           final date = (msgData['timestamp'] as Timestamp).toDate();
-                          time = '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+                          time =
+                              '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
                         }
 
                         return MessageBubble(
@@ -238,7 +320,12 @@ class _ChatScreenState extends State<ChatScreen> {
                           type: type,
                           isStarred: msgData['isStarred'] ?? false,
                           onReact: (emoji) async {
-                            await _firestore.collection('chats').doc(widget.chatId).collection('messages').doc(doc.id).update({'reaction': emoji});
+                            await _firestore
+                                .collection('chats')
+                                .doc(widget.chatId)
+                                .collection('messages')
+                                .doc(doc.id)
+                                .update({'reaction': emoji});
                           },
                           onReply: () {
                             setState(() {
@@ -256,10 +343,19 @@ class _ChatScreenState extends State<ChatScreen> {
                             setState(() {
                               _textController.text = msgData['text'] ?? '';
                             });
-                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم النسخ للتحويل')));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('تم النسخ للتحويل')),
+                            );
                           },
                           onStar: () async {
-                            await _firestore.collection('chats').doc(widget.chatId).collection('messages').doc(doc.id).update({'isStarred': !(msgData['isStarred'] ?? false)});
+                            await _firestore
+                                .collection('chats')
+                                .doc(widget.chatId)
+                                .collection('messages')
+                                .doc(doc.id)
+                                .update({
+                              'isStarred': !(msgData['isStarred'] ?? false),
+                            });
                           },
                         );
                       },
@@ -282,11 +378,18 @@ class _ChatScreenState extends State<ChatScreen> {
         padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
         child: Row(
           children: [
-            IconButton(onPressed: _isUploading ? null : _sendImage, icon: const Icon(Icons.attach_file_rounded, color: Color(0xFFE5B84B))),
+            IconButton(
+              onPressed: _isUploading ? null : _sendImage,
+              icon: const Icon(Icons.attach_file_rounded, color: Color(0xFFE5B84B)),
+            ),
             Expanded(
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(color: const Color(0xFF1A1A1F), borderRadius: BorderRadius.circular(24), border: Border.all(color: Colors.white12)),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1A1A1F),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: Colors.white12),
+                ),
                 child: TextField(
                   controller: _textController,
                   style: const TextStyle(color: Colors.white),
@@ -308,7 +411,11 @@ class _ChatScreenState extends State<ChatScreen> {
               backgroundColor: const Color(0xFFE5B84B),
               child: IconButton(
                 onPressed: _sendTextMessage,
-                icon: Icon(_editingId != null ? Icons.check_rounded : Icons.send_rounded, color: const Color(0xFF141417), size: 20),
+                icon: Icon(
+                  _editingId != null ? Icons.check_rounded : Icons.send_rounded,
+                  color: const Color(0xFF141417),
+                  size: 20,
+                ),
               ),
             ),
           ],
