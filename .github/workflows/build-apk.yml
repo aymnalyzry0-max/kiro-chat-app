@@ -37,10 +37,10 @@ jobs:
           grep -q "android.enableJetifier=true" android/gradle.properties || echo "android.enableJetifier=true" >> android/gradle.properties
 
           if [ -f android/app/build.gradle.kts ]; then
-            sed -i -E 's/compileSdk[[:space:]]*=[[:space:]]*[^[:space:]]+/compileSdk = 34/g' android/app/build.gradle.kts
+            sed -i -E 's/compileSdk[[:space:]]*=[[:space:]]*[^[:space:]]+/compileSdk = 35/g' android/app/build.gradle.kts
             sed -i -E 's/targetSdk[[:space:]]*=[[:space:]]*[^[:space:]]+/targetSdk = 34/g' android/app/build.gradle.kts
           elif [ -f android/app/build.gradle ]; then
-            sed -i -E 's/compileSdkVersion[[:space:]]+[^[:space:]]+/compileSdkVersion 34/g' android/app/build.gradle
+            sed -i -E 's/compileSdkVersion[[:space:]]+[^[:space:]]+/compileSdkVersion 35/g' android/app/build.gradle
             sed -i -E 's/targetSdkVersion[[:space:]]+[^[:space:]]+/targetSdkVersion 34/g' android/app/build.gradle
           fi
 
