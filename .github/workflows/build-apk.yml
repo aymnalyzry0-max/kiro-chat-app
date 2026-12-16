@@ -80,6 +80,37 @@ jobs:
           EOF
           cat lib/services/supabase_config.dart
 
+      - name: Ensure Android Resources Exist (Icon & Themes)
+        run: |
+          mkdir -p android/app/src/main/res/values
+          for d in mipmap-hdpi mipmap-mdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
+            mkdir -p android/app/src/main/res/$d
+          done
+
+          if [ ! -f android/app/src/main/res/values/styles.xml ]; then
+            cat << 'EOF' > android/app/src/main/res/values/styles.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+                  <item name="android:windowBackground">@android:color/white</item>
+              </style>
+              <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+                  <item name="android:windowBackground">?android:colorBackground</item>
+              </style>
+          </resources>
+          EOF
+          fi
+
+          python3 -c "
+          import base64, os
+          png_b64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+          data = base64.b64decode(png_b64)
+          for d in ['mipmap-hdpi','mipmap-mdpi','mipmap-xhdpi','mipmap-xxhdpi','mipmap-xxxhdpi']:
+              path = f'android/app/src/main/res/{d}/ic_launcher.png'
+              if not os.path.exists(path):
+                  with open(path, 'wb') as f: f.write(data)
+          "
+
       - name: Clean Project
         run: flutter clean
 
