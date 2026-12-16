@@ -29,10 +29,6 @@ jobs:
           flutter-version: '3.27.0'
           channel: stable
 
-      - name: Regenerate Android project structure
-        run: |
-          flutter create --platforms=android .
-
       - name: Configure Android & Memory
         run: |
           mkdir -p android
