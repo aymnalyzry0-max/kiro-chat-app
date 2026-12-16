@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -14,8 +15,10 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
+  bool _isSearching = false;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+
   static const Color _bgDark = Color(0xFF0B0C10);
   static const Color _cardDark = Color(0xFF151821);
   static const Color _cardBorder = Color(0xFF262B38);
@@ -49,13 +52,29 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _syncCurrentUserProfile();
+    _setOnlineStatus(true);
+  }
+
+  @override
+  void dispose() {
+    _setOnlineStatus(false);
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _setOnlineStatus(bool online) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    await FirebaseFirestore.instance.collection('users').doc(uid).set({
+      'isOnline': online,
+      'lastSeen': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
   }
 
   Future<void> _syncCurrentUserProfile() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
-    // اجلب الاسم من Firestore أولاً (إن وجد)
     final doc = await FirebaseFirestore.instance.collection('users').doc(user.uid).get();
     final firestoreName = (doc.data()?['name'] ?? '').toString().trim();
 
@@ -79,7 +98,7 @@ class _HomeScreenState extends State<HomeScreen> {
       SnackBar(
         backgroundColor: _cardDark,
         behavior: SnackBarBehavior.floating,
-        content: Text('تم نسخ معرف كيرو: $_kiroId', style: const TextStyle(color: _goldLight, fontWeight: FontWeight.bold)),
+        content: Text('تم نسخ Kiro ID: $_kiroId', style: const TextStyle(color: _goldLight, fontWeight: FontWeight.bold)),
       ),
     );
   }
@@ -97,7 +116,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: AlertDialog(
             backgroundColor: _cardDark,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: _goldPrimary.withOpacity(0.4))),
-            title: const Text('إضافة صديق بـ K.ID أو الكود', style: TextStyle(color: _goldLight, fontWeight: FontWeight.bold)),
+            title: const Text('إضافة صديق بـ Kiro ID', style: TextStyle(color: _goldLight, fontWeight: FontWeight.bold)),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -106,7 +125,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   textDirection: TextDirection.ltr,
                   style: const TextStyle(color: Colors.white),
                   decoration: InputDecoration(
-                    hintText: '784029 أو KR-784029 أو أي كود',
+                    hintText: 'مثال: 784029 أو KR-784029',
                     hintStyle: const TextStyle(color: _textSecondary),
                     filled: true,
                     fillColor: _bgDark,
@@ -114,7 +133,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text('أدخل رقم K.ID أو الكود بأي صيغة لإضافته وبدء المراسلة.', style: TextStyle(color: _textSecondary, fontSize: 12)),
+                const Text('أدخل رقم Kiro ID لإضافة صديقك.', style: TextStyle(color: _textSecondary, fontSize: 12)),
               ],
             ),
             actions: [
@@ -134,6 +153,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               .where('kiroId', isEqualTo: formattedCode)
                               .limit(1)
                               .get();
+
                           String peerName = 'صديق $formattedCode';
                           String peerKey = formattedCode
                               .replaceAll('#', '')
@@ -142,6 +162,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               .toLowerCase();
                           if (peerKey.isEmpty) peerKey = 'peer';
                           final participants = <String>[user.uid];
+
                           if (query.docs.isNotEmpty) {
                             final doc = query.docs.first;
                             final data = doc.data();
@@ -150,8 +171,9 @@ class _HomeScreenState extends State<HomeScreen> {
                             peerKey = doc.id;
                             if (!participants.contains(doc.id)) participants.add(doc.id);
                           }
+
                           final chatId = _buildDirectChatId(user.uid, peerKey);
-                          // أضف 'uid' ليتم فتح البروفايل لاحقاً
+
                           await FirebaseFirestore.instance
                               .collection('users')
                               .doc(user.uid)
@@ -163,12 +185,13 @@ class _HomeScreenState extends State<HomeScreen> {
                             'uid': peerKey,
                             'createdAt': FieldValue.serverTimestamp(),
                           });
+
                           await FirebaseFirestore.instance.collection('chats').doc(chatId).set({
-                            'title': peerName,
                             'isGroup': false,
                             'participants': FieldValue.arrayUnion(participants),
                             'updatedAt': FieldValue.serverTimestamp(),
                           }, SetOptions(merge: true));
+
                           if (ctx.mounted) Navigator.pop(ctx);
                         } catch (e) {
                           setDialogState(() => isSaving = false);
@@ -177,66 +200,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: isSaving
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: _bgDark))
                     : const Text('إضافة'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openCreateGroupDialog() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
-    final titleController = TextEditingController();
-    bool isSaving = false;
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            backgroundColor: _cardDark,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: _goldPrimary.withOpacity(0.4))),
-            title: const Text('إنشاء مجموعة', style: TextStyle(color: _goldLight, fontWeight: FontWeight.bold)),
-            content: TextField(
-              controller: titleController,
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                hintText: 'اسم المجموعة',
-                hintStyle: const TextStyle(color: _textSecondary),
-                filled: true,
-                fillColor: _bgDark,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: _goldPrimary.withOpacity(0.3))),
-              ),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء', style: TextStyle(color: _textSecondary))),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: _goldPrimary, foregroundColor: _bgDark),
-                onPressed: isSaving
-                    ? null
-                    : () async {
-                        final title = titleController.text.trim();
-                        if (title.isEmpty) return;
-                        setDialogState(() => isSaving = true);
-                        try {
-                          await FirebaseFirestore.instance.collection('chats').add({
-                            'title': title,
-                            'isGroup': true,
-                            'ownerId': user.uid,
-                            'participants': [user.uid],
-                            'lastMessage': '',
-                            'updatedAt': FieldValue.serverTimestamp(),
-                          });
-                          if (ctx.mounted) Navigator.pop(ctx);
-                        } catch (e) {
-                          setDialogState(() => isSaving = false);
-                        }
-                      },
-                child: isSaving
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: _bgDark))
-                    : const Text('إنشاء'),
               ),
             ],
           ),
@@ -278,35 +241,18 @@ class _HomeScreenState extends State<HomeScreen> {
               ListTile(
                 leading: const Icon(Icons.person_add_alt_1, color: _goldPrimary),
                 title: const Text('إضافة صديق', style: TextStyle(color: Colors.white)),
-                onTap: () {
-                  Navigator.pop(context);
-                  _openAddFriendDialog();
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.group_add_outlined, color: _goldPrimary),
-                title: const Text('إنشاء مجموعة', style: TextStyle(color: Colors.white)),
-                onTap: () {
-                  Navigator.pop(context);
-                  _openCreateGroupDialog();
-                },
+                onTap: () { Navigator.pop(context); _openAddFriendDialog(); },
               ),
               ListTile(
                 leading: const Icon(Icons.copy_rounded, color: _goldPrimary),
-                title: const Text('نسخ معرف كيرو', style: TextStyle(color: Colors.white)),
+                title: const Text('نسخ Kiro ID', style: TextStyle(color: Colors.white)),
                 subtitle: Text(_kiroId, style: const TextStyle(color: _textSecondary)),
-                onTap: () {
-                  Navigator.pop(context);
-                  _copyKiroId();
-                },
+                onTap: () { Navigator.pop(context); _copyKiroId(); },
               ),
               ListTile(
                 leading: const Icon(Icons.settings, color: _goldPrimary),
                 title: const Text('الإعدادات', style: TextStyle(color: Colors.white)),
-                onTap: () {
-                  Navigator.pop(context);
-                  _openSettings();
-                },
+                onTap: () { Navigator.pop(context); _openSettings(); },
               ),
               const Divider(color: Colors.white12),
               ListTile(
@@ -314,6 +260,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 title: const Text('تسجيل الخروج', style: TextStyle(color: Colors.redAccent)),
                 onTap: () async {
                   Navigator.pop(context);
+                  await _setOnlineStatus(false);
                   await FirebaseAuth.instance.signOut();
                 },
               ),
@@ -325,32 +272,18 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: _bgDark,
         body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildTopHeader(),
-                const SizedBox(height: 14),
-                _buildSearchBar(),
-                const SizedBox(height: 14),
-                _buildQuickActions(),
-                const SizedBox(height: 20),
-                ..._buildSelectedTabSections(),
-              ],
-            ),
+          child: Column(
+            children: [
+              _isSearching ? _buildSearchMode() : _buildTopBar(),
+              if (!_isSearching) _buildStoryBar(),
+              Expanded(child: _buildChatsList()),
+            ],
           ),
         ),
         bottomNavigationBar: _buildBottomNavBar(),
@@ -358,296 +291,366 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  List<Widget> _buildSelectedTabSections() {
-    switch (_selectedIndex) {
-      case 1:
-        return [_buildChatsList(groupsOnly: false)];
-      case 2:
-        return [_buildChatsList(groupsOnly: true)];
-      case 3:
-        return [_buildFriendsList()];
-      case 0:
-      default:
-        return [_buildFriendsList(), const SizedBox(height: 20), _buildChatsList(groupsOnly: false)];
-    }
-  }
-
-  Widget _buildTopHeader() {
-    return Column(
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            GestureDetector(
-              onTap: _openSettings,
-              child: Container(
-                padding: const EdgeInsets.all(2),
-                decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [_goldLight, _goldPrimary])),
-                child: const CircleAvatar(radius: 20, backgroundColor: _cardDark, child: Icon(Icons.person, color: _goldLight)),
+  // ─────── Top bar (Avatar + KIRO + بحث + مزيد) ───────
+  Widget _buildTopBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: _openSettings,
+            child: Container(
+              padding: const EdgeInsets.all(2),
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(colors: [_goldLight, _goldPrimary]),
+              ),
+              child: const CircleAvatar(
+                radius: 20,
+                backgroundColor: _cardDark,
+                child: Icon(Icons.person, color: _goldLight),
               ),
             ),
-            ShaderMask(
-              shaderCallback: (bounds) => const LinearGradient(colors: [_goldLight, _goldPrimary, Color(0xFFB88628)], begin: Alignment.topCenter, end: Alignment.bottomCenter).createShader(bounds),
-              child: const Text('KIRO', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900, letterSpacing: 4, color: Colors.white)),
-            ),
-            Row(children: [
-              IconButton(onPressed: _openAddFriendDialog, icon: const Icon(Icons.person_add_alt_1_outlined, color: _goldLight)),
-              IconButton(onPressed: _showMoreMenu, icon: const Icon(Icons.more_horiz, color: _goldLight, size: 28)),
-            ]),
-          ],
-        ),
-        const SizedBox(height: 4),
-        InkWell(
-          onTap: _copyKiroId,
-          borderRadius: BorderRadius.circular(20),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-            decoration: BoxDecoration(color: _cardDark, borderRadius: BorderRadius.circular(20), border: Border.all(color: _goldPrimary.withOpacity(0.35))),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text('معرف كيرو: $_kiroId', style: const TextStyle(color: _goldLight, fontSize: 13, fontWeight: FontWeight.w600)),
-              const SizedBox(width: 6),
-              const Icon(Icons.copy_rounded, size: 15, color: _goldPrimary),
-            ]),
           ),
-        ),
-      ],
+          const SizedBox(width: 10),
+          ShaderMask(
+            shaderCallback: (bounds) => const LinearGradient(
+              colors: [_goldLight, _goldPrimary, Color(0xFFB88628)],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+            ).createShader(bounds),
+            child: const Text(
+              'KIRO',
+              style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: 3, color: Colors.white),
+            ),
+          ),
+          const Spacer(),
+          IconButton(
+            icon: const Icon(Icons.search_rounded, color: _goldLight),
+            onPressed: () => setState(() => _isSearching = true),
+          ),
+          IconButton(
+            icon: const Icon(Icons.more_vert, color: _goldLight),
+            onPressed: _showMoreMenu,
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _buildSearchBar() {
-    return Container(
-      decoration: BoxDecoration(color: _cardDark, borderRadius: BorderRadius.circular(16), border: Border.all(color: _goldPrimary.withOpacity(0.55), width: 1.2)),
-      child: TextField(
-        controller: _searchController,
-        onChanged: (val) => setState(() => _searchQuery = val.trim()),
-        style: const TextStyle(color: Colors.white, fontSize: 14),
-        decoration: InputDecoration(
-          hintText: 'بحث في المحفوظات (الأصدقاء والمحادثات)...',
-          hintStyle: const TextStyle(color: _textSecondary, fontSize: 13.5),
-          prefixIcon: const Icon(Icons.search_rounded, color: _goldPrimary),
-          suffixIcon: _searchQuery.isNotEmpty
-              ? IconButton(
-                  icon: const Icon(Icons.close_rounded, color: _goldPrimary),
-                  onPressed: () {
-                    _searchController.clear();
-                    setState(() => _searchQuery = '');
-                  })
-              : IconButton(icon: const Icon(Icons.copy_rounded, color: _goldPrimary), onPressed: _copyKiroId),
-          border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(vertical: 14),
+  // ─────── Search mode (عند الضغط على 🔍) ───────
+  Widget _buildSearchMode() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+      child: Row(
+        children: [
+          IconButton(
+            icon: const Icon(Icons.arrow_back, color: _goldLight),
+            onPressed: () {
+              setState(() {
+                _isSearching = false;
+                _searchController.clear();
+                _searchQuery = '';
+              });
+            },
+          ),
+          Expanded(
+            child: TextField(
+              controller: _searchController,
+              autofocus: true,
+              onChanged: (v) => setState(() => _searchQuery = v.trim()),
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                hintText: 'بحث...',
+                hintStyle: const TextStyle(color: _textSecondary),
+                filled: true,
+                fillColor: _cardDark,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              ),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.close_rounded, color: _goldLight),
+            onPressed: () {
+              _searchController.clear();
+              setState(() => _searchQuery = '');
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─────── Story Bar (شريط القصص) ───────
+  Widget _buildStoryBar() {
+    return SizedBox(
+      height: 90,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        children: [
+          // قصتي
+          GestureDetector(
+            onTap: () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('القصص قريباً 🎬')),
+              );
+            },
+            child: Padding(
+              padding: const EdgeInsets.only(left: 12),
+              child: Column(
+                children: [
+                  Stack(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(colors: [_goldLight, _goldPrimary]),
+                        ),
+                        child: const CircleAvatar(
+                          radius: 26,
+                          backgroundColor: _cardDark,
+                          child: Icon(Icons.person, color: _goldLight, size: 26),
+                        ),
+                      ),
+                      Positioned(
+                        bottom: 0,
+                        right: 0,
+                        child: Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: const BoxDecoration(color: _goldPrimary, shape: BoxShape.circle),
+                          child: const Icon(Icons.add, size: 12, color: _bgDark),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  const Text('قصتي', style: TextStyle(color: Colors.white, fontSize: 11)),
+                ],
+              ),
+            ),
+          ),
+          // (قصص الأصدقاء لاحقاً)
+        ],
+      ),
+    );
+  }
+
+  // ─────── Chats List ───────
+  Widget _buildChatsList() {
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+    if (currentUid == null) return const SizedBox.shrink();
+
+    return StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance
+          .collection('chats')
+          .where('participants', arrayContains: currentUid)
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator(color: _goldPrimary));
+        }
+
+        final docs = snapshot.data!.docs.where((doc) {
+          final data = doc.data() as Map<String, dynamic>? ?? {};
+          if (_searchQuery.isEmpty) return true;
+          return (data['title'] ?? '').toString().contains(_searchQuery);
+        }).toList();
+
+        if (docs.isEmpty) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                'لا توجد محادثات بعد.\nاضغط ⋮ → إضافة صديق لبدء المحادثة.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: _textSecondary, fontSize: 14),
+              ),
+            ),
+          );
+        }
+
+        // ترتيب تنازلي (الأحدث أولاً)
+        docs.sort((a, b) {
+          final aTime = (a.data() as Map)['updatedAt'] as Timestamp?;
+          final bTime = (b.data() as Map)['updatedAt'] as Timestamp?;
+          if (aTime == null && bTime == null) return 0;
+          if (aTime == null) return 1;
+          if (bTime == null) return -1;
+          return bTime.compareTo(aTime);
+        });
+
+        return ListView.builder(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          itemCount: docs.length,
+          itemBuilder: (context, index) {
+            final doc = docs[index];
+            final data = doc.data() as Map<String, dynamic>? ?? {};
+            final isGroup = data['isGroup'] == true;
+            final lastMessage = (data['lastMessage'] ?? '').toString();
+            final lastTime = data['updatedAt'] as Timestamp?;
+
+            String timeStr = '';
+            if (lastTime != null) {
+              final date = lastTime.toDate();
+              timeStr = '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+            }
+
+            if (isGroup) {
+              final title = (data['title'] ?? 'مجموعة').toString();
+              return _chatTile(
+                onTap: () => _openChat(chatId: doc.id, peerName: title, peerIdLabel: 'مجموعة'),
+                title: title,
+                subtitle: lastMessage.isEmpty ? 'لا توجد رسائل' : lastMessage,
+                time: timeStr,
+                isGroup: true,
+                avatarBase64: null,
+              );
+            }
+
+            // فردية → اقرأ من users
+            final participants = List<String>.from(data['participants'] ?? []);
+            final peerUid = participants.firstWhere(
+              (id) => id != currentUid,
+              orElse: () => '',
+            );
+
+            if (peerUid.isEmpty) return const SizedBox.shrink();
+
+            return FutureBuilder<DocumentSnapshot>(
+              future: FirebaseFirestore.instance.collection('users').doc(peerUid).get(),
+              builder: (context, snap) {
+                final peerData = snap.data?.data() as Map<String, dynamic>? ?? {};
+                final peerName = (peerData['name'] ?? 'محادثة').toString();
+                final peerAvatar = peerData['avatarBase64']?.toString();
+                final peerBio = (peerData['bio'] ?? '').toString();
+                final isOnline = peerData['isOnline'] == true;
+
+                String subtitle = lastMessage.isEmpty ? (peerBio.isNotEmpty ? peerBio : 'اضغط للمحادثة') : lastMessage;
+                Color subtitleColor = _textSecondary;
+                if (isOnline && lastMessage.isEmpty) {
+                  subtitle = 'متصل الآن';
+                  subtitleColor = Colors.greenAccent;
+                }
+
+                return _chatTile(
+                  onTap: () => _openChat(chatId: doc.id, peerName: peerName, peerIdLabel: 'دردشة مباشرة'),
+                  onAvatarTap: () => _openFriendProfile(peerUid),
+                  title: peerName,
+                  subtitle: subtitle,
+                  subtitleColor: subtitleColor,
+                  time: timeStr,
+                  isGroup: false,
+                  avatarBase64: peerAvatar,
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _chatTile({
+    required VoidCallback onTap,
+    required String title,
+    required String subtitle,
+    required String time,
+    required bool isGroup,
+    String? avatarBase64,
+    Color subtitleColor = _textSecondary,
+    VoidCallback? onAvatarTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: _cardDark,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _cardBorder),
+        ),
+        child: Row(
+          children: [
+            GestureDetector(
+              onTap: onAvatarTap,
+              child: CircleAvatar(
+                radius: 26,
+                backgroundColor: _goldPrimary,
+                backgroundImage: avatarBase64 != null
+                    ? MemoryImage(base64Decode(avatarBase64))
+                    : null,
+                child: avatarBase64 == null
+                    ? Icon(isGroup ? Icons.groups_rounded : Icons.person, color: _bgDark, size: 26)
+                    : null,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: subtitleColor, fontSize: 12.5),
+                  ),
+                ],
+              ),
+            ),
+            if (time.isNotEmpty)
+              Text(time, style: const TextStyle(color: _textSecondary, fontSize: 11)),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildQuickActions() {
-    return Row(
-      children: [
-        Expanded(
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: _goldLight,
-              side: BorderSide(color: _goldPrimary.withOpacity(0.5)),
-              backgroundColor: _cardDark,
-              padding: const EdgeInsets.symmetric(vertical: 11),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            ),
-            onPressed: _openAddFriendDialog,
-            icon: const Icon(Icons.person_add_alt_1, size: 18),
-            label: const Text('إضافة صديق', style: TextStyle(fontSize: 13)),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: _goldLight,
-              side: BorderSide(color: _goldPrimary.withOpacity(0.5)),
-              backgroundColor: _cardDark,
-              padding: const EdgeInsets.symmetric(vertical: 11),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            ),
-            onPressed: _openCreateGroupDialog,
-            icon: const Icon(Icons.group_add_outlined, size: 18),
-            label: const Text('إنشاء مجموعة', style: TextStyle(fontSize: 13)),
-          ),
-        ),
-      ],
+  void _openFriendProfile(String friendUid) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => FriendProfileScreen(friendUid: friendUid)),
     );
   }
 
-  Widget _buildFriendsList() {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('الأصدقاء (اضغط للبروفايل، ضغط مطول للمراسلة)', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 10),
-        StreamBuilder<QuerySnapshot>(
-          stream: FirebaseFirestore.instance.collection('users').doc(uid).collection('friends').orderBy('createdAt', descending: true).snapshots(),
-          builder: (context, snapshot) {
-            final docs = (snapshot.data?.docs ?? []).where((doc) {
-              if (_searchQuery.isEmpty) return true;
-              final d = doc.data() as Map<String, dynamic>? ?? {};
-              return (d['name'] ?? '').toString().contains(_searchQuery) ||
-                  (d['kiroId'] ?? '').toString().toLowerCase().contains(_searchQuery.toLowerCase());
-            }).toList();
-
-            if (docs.isEmpty) {
-              return Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: _cardDark, borderRadius: BorderRadius.circular(14), border: Border.all(color: _cardBorder)),
-                child: const Text('لا يوجد أصدقاء بعد. أضف صديقاً لبدء المراسلة.', style: TextStyle(color: _textSecondary, fontSize: 13)),
-              );
-            }
-
-            return SizedBox(
-              height: 96,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: docs.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 12),
-                itemBuilder: (context, index) {
-                  final d = docs[index].data() as Map<String, dynamic>? ?? {};
-                  final name = (d['name'] ?? 'صديق').toString();
-                  final kiroId = (d['kiroId'] ?? '#KR-000000').toString();
-                  final chatId = (d['chatId'] ?? _buildDirectChatId(uid, '${name}_$index')).toString();
-                  final friendUid = (d['uid'] ?? '').toString();
-
-                  return GestureDetector(
-                    onTap: () {
-                      if (friendUid.isNotEmpty) {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => FriendProfileScreen(friendUid: friendUid),
-                          ),
-                        );
-                      } else {
-                        _openChat(chatId: chatId, peerName: name, peerIdLabel: kiroId);
-                      }
-                    },
-                    onLongPress: () => _openChat(chatId: chatId, peerName: name, peerIdLabel: kiroId),
-                    child: Column(
-                      children: [
-                        CircleAvatar(
-                          radius: 28,
-                          backgroundColor: _cardDark,
-                          child: Text(
-                            name.isNotEmpty ? name[0] : 'ص',
-                            style: const TextStyle(color: _goldLight, fontWeight: FontWeight.bold, fontSize: 18),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(name, style: const TextStyle(color: Colors.white, fontSize: 12)),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            );
-          },
-        ),
-      ],
-    );
-  }
-
-  Widget _buildChatsList({required bool groupsOnly}) {
-    final currentUid = FirebaseAuth.instance.currentUser?.uid;
-    if (currentUid == null) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(groupsOnly ? 'المجموعات' : 'المحادثات والمجموعات', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 10),
-        StreamBuilder<QuerySnapshot>(
-          stream: FirebaseFirestore.instance.collection('chats').where('participants', arrayContains: currentUid).snapshots(),
-          builder: (context, snapshot) {
-            final docs = (snapshot.data?.docs ?? []).where((doc) {
-              final d = doc.data() as Map<String, dynamic>? ?? {};
-              if (groupsOnly && d['isGroup'] != true) return false;
-              if (_searchQuery.isEmpty) return true;
-              return (d['title'] ?? '').toString().contains(_searchQuery);
-            }).toList();
-
-            if (docs.isEmpty) {
-              return Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: _cardDark, borderRadius: BorderRadius.circular(14), border: Border.all(color: _cardBorder)),
-                child: Text(groupsOnly ? 'لا توجد مجموعات بعد. اضغط على "إنشاء مجموعة" للبدء.' : 'لا توجد محادثات أو مجموعات بعد.', style: const TextStyle(color: _textSecondary, fontSize: 13)),
-              );
-            }
-
-            return Column(
-              children: docs.map((doc) {
-                final data = doc.data() as Map<String, dynamic>? ?? {};
-                final title = (data['title'] ?? 'محادثة').toString();
-                final isGroup = data['isGroup'] == true;
-                final lastMessage = (data['lastMessage'] ?? '').toString();
-                return GestureDetector(
-                  onTap: () => _openChat(chatId: doc.id, peerName: title, peerIdLabel: isGroup ? 'مجموعة' : 'دردشة مباشرة'),
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(color: _cardDark, borderRadius: BorderRadius.circular(16), border: Border.all(color: _cardBorder)),
-                    child: Row(
-                      children: [
-                        Icon(isGroup ? Icons.groups_rounded : Icons.chat_bubble_outline_rounded, color: _goldPrimary, size: 26),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                              if (lastMessage.isNotEmpty)
-                                Text(lastMessage, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _textSecondary, fontSize: 12.5)),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }).toList(),
-            );
-          },
-        ),
-      ],
-    );
-  }
-
+  // ─────── Bottom Navigation ───────
   Widget _buildBottomNavBar() {
     final items = [
       {'icon': Icons.home_rounded, 'label': 'الرئيسية'},
       {'icon': Icons.chat_bubble_outline_rounded, 'label': 'الدردشات'},
       {'icon': Icons.groups_outlined, 'label': 'المجموعات'},
       {'icon': Icons.person_outline_rounded, 'label': 'الأصدقاء'},
-      {'icon': Icons.more_horiz_rounded, 'label': 'المزيد'},
+      {'icon': Icons.settings_outlined, 'label': 'الإعدادات'},
     ];
     return Container(
-      decoration: BoxDecoration(color: _bgDark, border: Border(top: BorderSide(color: _goldPrimary.withOpacity(0.28), width: 1))),
+      decoration: BoxDecoration(
+        color: _bgDark,
+        border: Border(top: BorderSide(color: _goldPrimary.withOpacity(0.28), width: 1)),
+      ),
       child: SafeArea(
         top: false,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: List.generate(items.length, (index) {
               final bool isSelected = _selectedIndex == index;
               return Expanded(
                 child: GestureDetector(
                   onTap: () {
                     if (index == 4) {
-                      _showMoreMenu();
+                      _openSettings();
                     } else {
                       setState(() => _selectedIndex = index);
                     }
                   },
                   child: Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    margin: const EdgeInsets.symmetric(horizontal: 2),
                     padding: const EdgeInsets.symmetric(vertical: 7),
                     decoration: BoxDecoration(
                       gradient: isSelected
@@ -667,7 +670,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 10,
                             fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
                             color: isSelected ? _bgDark : Colors.white,
                           ),
