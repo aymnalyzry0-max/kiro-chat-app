@@ -6,6 +6,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'chat_screen.dart';
 import 'settings_screen.dart';
 import 'friend_profile_screen.dart';
+import '../services/status_service.dart';
+import 'status_composer_screen.dart';
+import 'status_viewer_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -551,47 +554,197 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildStoryBar() {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return const SizedBox.shrink();
+
     return SizedBox(
       height: 90,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        children: [
-          GestureDetector(
-            onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('القصص قريباً 🎬')),
-              );
-            },
-            child: Padding(
-              padding: const EdgeInsets.only(left: 12),
-              child: Column(
+      child: StreamBuilder<QuerySnapshot>(
+        stream: FirebaseFirestore.instance
+            .collection('users').doc(uid).collection('friends').snapshots(),
+        builder: (context, friendsSnap) {
+          final friendUids = (friendsSnap.data?.docs ?? [])
+              .map((d) => (d.data() as Map)['uid']?.toString() ?? '')
+              .where((s) => s.isNotEmpty)
+              .toList();
+
+          return StreamBuilder<QuerySnapshot>(
+            stream: StatusService.getFriendsStories(friendUids),
+            builder: (context, statusSnap) {
+              final storiesByUser = <String, List<QueryDocumentSnapshot>>{};
+              for (final doc in statusSnap.data?.docs ?? []) {
+                final d = doc.data() as Map<String, dynamic>;
+                final userId = (d['userId'] ?? '').toString();
+                storiesByUser.putIfAbsent(userId, () => []).add(doc);
+              }
+
+              return ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 children: [
-                  Stack(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(2),
-                        decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [_goldLight, _goldPrimary])),
-                        child: const CircleAvatar(radius: 26, backgroundColor: _cardDark, child: Icon(Icons.person, color: _goldLight, size: 26)),
-                      ),
-                      Positioned(
-                        bottom: 0,
-                        right: 0,
-                        child: Container(
-                          padding: const EdgeInsets.all(3),
-                          decoration: const BoxDecoration(color: _goldPrimary, shape: BoxShape.circle),
-                          child: const Icon(Icons.add, size: 12, color: _bgDark),
+                  _myStoryTile(uid),
+                  ...storiesByUser.entries.map((entry) {
+                    final docs = entry.value;
+                    final first = docs.first.data() as Map<String, dynamic>;
+                    final userName = (first['userName'] ?? 'صديق').toString();
+                    final imageUrl = first['imageUrl']?.toString();
+
+                    return Padding(
+                      padding: const EdgeInsets.only(left: 12),
+                      child: GestureDetector(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => StatusViewerScreen(
+                                statusDoc: docs.first,
+                                allStories: docs,
+                              ),
+                            ),
+                          );
+                        },
+                        child: Column(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(2),
+                              decoration: const BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: LinearGradient(colors: [_goldLight, _goldPrimary]),
+                              ),
+                              child: CircleAvatar(
+                                radius: 26,
+                                backgroundColor: _cardDark,
+                                backgroundImage: imageUrl != null ? NetworkImage(imageUrl) : null,
+                                child: imageUrl == null
+                                    ? const Icon(Icons.person, color: _goldLight, size: 26)
+                                    : null,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            SizedBox(
+                              width: 60,
+                              child: Text(
+                                userName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: Colors.white, fontSize: 11),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  const Text('قصتي', style: TextStyle(color: Colors.white, fontSize: 11)),
+                    );
+                  }),
                 ],
-              ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _myStoryTile(String uid) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 12),
+      child: StreamBuilder<QuerySnapshot>(
+        stream: StatusService.getMyStories(),
+        builder: (context, snap) {
+          final myStories = snap.data?.docs ?? [];
+          final hasStories = myStories.isNotEmpty;
+          final firstData = hasStories ? myStories.first.data() as Map<String, dynamic> : null;
+          final imageUrl = firstData?['imageUrl']?.toString();
+
+          return GestureDetector(
+            onTap: () {
+              if (hasStories) {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => StatusViewerScreen(
+                      statusDoc: myStories.first,
+                      allStories: myStories,
+                    ),
+                  ),
+                );
+              } else {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const StatusComposerScreen(),
+                  ),
+                );
+              }
+            },
+            onLongPress: hasStories
+                ? () async {
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => Directionality(
+                        textDirection: TextDirection.rtl,
+                        child: AlertDialog(
+                          backgroundColor: _cardDark,
+                          title: const Text('حذف قصصي', style: TextStyle(color: _goldPrimary)),
+                          content: const Text('هل تريد حذف كل قصصك؟', style: TextStyle(color: Colors.white70)),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: const Text('حذف'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                    if (confirmed == true) {
+                      for (final s in myStories) {
+                        await StatusService.deleteStory(s.id);
+                      }
+                    }
+                  }
+                : null,
+            child: Column(
+              children: [
+                Stack(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(colors: [_goldLight, _goldPrimary]),
+                      ),
+                      child: CircleAvatar(
+                        radius: 26,
+                        backgroundColor: _cardDark,
+                        backgroundImage: imageUrl != null ? NetworkImage(imageUrl) : null,
+                        child: imageUrl == null
+                            ? const Icon(Icons.person, color: _goldLight, size: 26)
+                            : null,
+                      ),
+                    ),
+                    Positioned(
+                      bottom: 0,
+                      right: 0,
+                      child: Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: const BoxDecoration(color: _goldPrimary, shape: BoxShape.circle),
+                        child: Icon(
+                          hasStories ? Icons.edit : Icons.add,
+                          size: 12,
+                          color: _bgDark,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                const Text('قصتي', style: TextStyle(color: Colors.white, fontSize: 11)),
+              ],
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
