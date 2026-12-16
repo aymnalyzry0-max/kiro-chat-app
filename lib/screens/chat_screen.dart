@@ -45,6 +45,26 @@ class _ChatScreenState extends State<ChatScreen> {
   void initState() {
     super.initState();
     _loadBackground();
+    _initReadStatus();
+  }
+
+  // ✅ عند فتح المحادثة: صفّر عداد الرسائل غير المقروءة
+  Future<void> _initReadStatus() async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) return;
+    await _firestore.collection('chats').doc(widget.chatId).set({
+      'unread_$uid': 0,
+    }, SetOptions(merge: true));
+  }
+
+  // ✅ استخرج uid الطرف الآخر من chatId
+  String _peerUid() {
+    final myUid = _auth.currentUser?.uid ?? '';
+    final parts = widget.chatId.split('_');
+    for (final p in parts) {
+      if (p != myUid) return p;
+    }
+    return '';
   }
 
   Future<void> _loadBackground() async {
@@ -93,9 +113,12 @@ class _ChatScreenState extends State<ChatScreen> {
         'repliedText': _replyToText,
         'isStarred': false,
       });
+
+      final peerUid = _peerUid();
       await _firestore.collection('chats').doc(widget.chatId).update({
         'lastMessage': text,
         'updatedAt': FieldValue.serverTimestamp(),
+        if (peerUid.isNotEmpty) 'unread_$peerUid': FieldValue.increment(1),
       });
     }
 
@@ -107,7 +130,6 @@ class _ChatScreenState extends State<ChatScreen> {
     _scrollToBottom();
   }
 
-  // ✅ إرسال صورة عبر Supabase Storage (HD)
   Future<void> _sendImage() async {
     final XFile? image = await _picker.pickImage(
       source: ImageSource.gallery,
@@ -122,7 +144,7 @@ class _ChatScreenState extends State<ChatScreen> {
       if (url == null) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('فشل رفع الصورة، تحقق من الاتصال')),
+            const SnackBar(content: Text('فشل رفع الصورة: تحقق من إعدادات Supabase أو الاتصال')),
           );
         }
         return;
@@ -143,9 +165,11 @@ class _ChatScreenState extends State<ChatScreen> {
         'isStarred': false,
       });
 
+      final peerUid = _peerUid();
       await _firestore.collection('chats').doc(widget.chatId).update({
         'lastMessage': '📷 صورة',
         'updatedAt': FieldValue.serverTimestamp(),
+        if (peerUid.isNotEmpty) 'unread_$peerUid': FieldValue.increment(1),
       });
 
       _scrollToBottom();
