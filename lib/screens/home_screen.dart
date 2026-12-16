@@ -28,9 +28,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   String get _kiroId {
     final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null || uid.isEmpty) return '#KR-000000';
+    if (uid == null || uid.isEmpty) return 'KR.000000';
     final short = uid.length >= 6 ? uid.substring(uid.length - 6) : uid.padLeft(6, '0');
-    return '#KR-${short.toUpperCase()}';
+    return 'KR.${short.toUpperCase()}';
   }
 
   String _buildDirectChatId(String uidA, String uidB) {
@@ -41,13 +41,10 @@ class _HomeScreenState extends State<HomeScreen> {
   String _normalizeKiroCode(String input) {
     final cleaned = input.trim().toUpperCase();
     if (cleaned.isEmpty) return '';
-    final digitsOrCode = cleaned.replaceFirst(RegExp(r'^#?KR-?'), '');
+    final digitsOrCode = cleaned.replaceFirst(RegExp(r'^#?KR[.\-]?'), '');
     if (digitsOrCode.isEmpty) return '';
-    // تحقق: أحرف/أرقام إنجليزية فقط
-    if (!RegExp(r'^[A-Z0-9]+$').hasMatch(digitsOrCode)) {
-      return '';
-    }
-    return '#KR-$digitsOrCode';
+    if (!RegExp(r'^[A-Z0-9]+$').hasMatch(digitsOrCode)) return '';
+    return 'KR.$digitsOrCode';
   }
 
   @override
@@ -90,6 +87,8 @@ class _HomeScreenState extends State<HomeScreen> {
       'uid': user.uid,
       'kiroId': _kiroId,
       'name': finalName,
+      'isOnline': true,
+      'lastSeen': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
   }
@@ -127,7 +126,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   textDirection: TextDirection.ltr,
                   style: const TextStyle(color: Colors.white),
                   decoration: InputDecoration(
-                    hintText: 'مثال: KR-A1B2C3',
+                    hintText: 'مثال: 911066 أو KR.911066',
                     hintStyle: const TextStyle(color: _textSecondary),
                     filled: true,
                     fillColor: _bgDark,
@@ -648,6 +647,7 @@ class _HomeScreenState extends State<HomeScreen> {
             final isGroup = data['isGroup'] == true;
             final lastMessage = (data['lastMessage'] ?? '').toString();
             final lastTime = data['updatedAt'] as Timestamp?;
+            final unreadCount = (data['unread_$currentUid'] ?? 0) as int;
 
             String timeStr = '';
             if (lastTime != null) {
@@ -665,6 +665,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 time: timeStr,
                 isGroup: true,
                 avatarBase64: null,
+                unreadCount: unreadCount,
               );
             }
 
@@ -675,21 +676,29 @@ class _HomeScreenState extends State<HomeScreen> {
             );
             if (peerUid.isEmpty) return const SizedBox.shrink();
 
-            return FutureBuilder<DocumentSnapshot>(
-              future: FirebaseFirestore.instance.collection('users').doc(peerUid).get(),
+            return StreamBuilder<DocumentSnapshot>(
+              stream: FirebaseFirestore.instance.collection('users').doc(peerUid).snapshots(),
               builder: (context, snap) {
                 final peerData = snap.data?.data() as Map<String, dynamic>? ?? {};
                 final peerName = (peerData['name'] ?? 'محادثة').toString();
                 final peerAvatar = peerData['avatarBase64']?.toString();
                 final peerBio = (peerData['bio'] ?? '').toString();
                 final isOnline = peerData['isOnline'] == true;
+                final lastSeen = peerData['lastSeen'] as Timestamp?;
 
-                String subtitle = lastMessage.isEmpty ? (peerBio.isNotEmpty ? peerBio : 'اضغط للمحادثة') : lastMessage;
-                Color subtitleColor = _textSecondary;
-                if (isOnline && lastMessage.isEmpty) {
-                  subtitle = 'متصل الآن';
-                  subtitleColor = Colors.greenAccent;
+                String status = 'غير متصل';
+                if (isOnline) {
+                  status = 'متصل الآن';
+                } else if (lastSeen != null) {
+                  final diff = DateTime.now().difference(lastSeen.toDate());
+                  if (diff.inMinutes < 1) status = 'آخر ظهور: الآن';
+                  else if (diff.inMinutes < 60) status = 'آخر ظهور: قبل ${diff.inMinutes} د';
+                  else if (diff.inHours < 24) status = 'آخر ظهور: قبل ${diff.inHours} س';
+                  else status = 'آخر ظهور: قبل ${diff.inDays} ي';
                 }
+
+                final subtitle = lastMessage.isEmpty ? status : lastMessage;
+                final subtitleColor = isOnline ? Colors.greenAccent : _textSecondary;
 
                 return _chatTile(
                   onTap: () => _openChat(chatId: doc.id, peerName: peerName, peerIdLabel: 'دردشة مباشرة'),
@@ -701,6 +710,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   time: timeStr,
                   isGroup: false,
                   avatarBase64: peerAvatar,
+                  unreadCount: unreadCount,
                 );
               },
             );
@@ -720,6 +730,7 @@ class _HomeScreenState extends State<HomeScreen> {
     String? avatarBase64,
     Color subtitleColor = _textSecondary,
     VoidCallback? onAvatarTap,
+    int unreadCount = 0,
   }) {
     return GestureDetector(
       onTap: onTap,
@@ -730,7 +741,10 @@ class _HomeScreenState extends State<HomeScreen> {
         decoration: BoxDecoration(
           color: _cardDark,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: _cardBorder),
+          border: Border.all(
+            color: unreadCount > 0 ? _goldPrimary : _cardBorder,
+            width: unreadCount > 0 ? 1.5 : 1,
+          ),
         ),
         child: Row(
           children: [
@@ -750,13 +764,68 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: unreadCount > 0 ? FontWeight.w900 : FontWeight.bold,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (time.isNotEmpty)
+                        Text(
+                          time,
+                          style: TextStyle(
+                            color: unreadCount > 0 ? _goldPrimary : _textSecondary,
+                            fontSize: 11,
+                            fontWeight: unreadCount > 0 ? FontWeight.bold : FontWeight.normal,
+                          ),
+                        ),
+                    ],
+                  ),
                   const SizedBox(height: 2),
-                  Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: subtitleColor, fontSize: 12.5)),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: unreadCount > 0 ? Colors.white : subtitleColor,
+                            fontSize: 12.5,
+                            fontWeight: unreadCount > 0 ? FontWeight.w600 : FontWeight.normal,
+                          ),
+                        ),
+                      ),
+                      if (unreadCount > 0)
+                        Container(
+                          margin: const EdgeInsets.only(right: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: _goldPrimary,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            unreadCount > 99 ? '99+' : '$unreadCount',
+                            style: const TextStyle(
+                              color: _bgDark,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),
-            if (time.isNotEmpty) Text(time, style: const TextStyle(color: _textSecondary, fontSize: 11)),
           ],
         ),
       ),
@@ -800,7 +869,7 @@ class _HomeScreenState extends State<HomeScreen> {
             final d = doc.data() as Map<String, dynamic>? ?? {};
             final friendUid = (d['uid'] ?? '').toString();
             final fallbackName = (d['name'] ?? 'صديق').toString();
-            final kiroId = (d['kiroId'] ?? '#KR-000000').toString();
+            final kiroId = (d['kiroId'] ?? 'KR.000000').toString();
 
             if (friendUid.isEmpty) {
               return _friendTile(
@@ -811,8 +880,8 @@ class _HomeScreenState extends State<HomeScreen> {
               );
             }
 
-            return FutureBuilder<DocumentSnapshot>(
-              future: FirebaseFirestore.instance.collection('users').doc(friendUid).get(),
+            return StreamBuilder<DocumentSnapshot>(
+              stream: FirebaseFirestore.instance.collection('users').doc(friendUid).snapshots(),
               builder: (context, snap) {
                 final fresh = snap.data?.data() as Map<String, dynamic>? ?? {};
                 final name = (fresh['name'] ?? fallbackName).toString();
