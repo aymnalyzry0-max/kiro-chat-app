@@ -29,25 +29,19 @@ jobs:
           flutter-version: '3.27.0'
           channel: stable
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Configure Android & Memory
         run: |
           mkdir -p android
           touch android/gradle.properties
 
-          # إعدادات AndroidX
           grep -q "android.useAndroidX=true" android/gradle.properties || echo "android.useAndroidX=true" >> android/gradle.properties
           grep -q "android.enableJetifier=true" android/gradle.properties || echo "android.enableJetifier=true" >> android/gradle.properties
 
-          # إعدادات الذاكرة (لحل OutOfMemory)
           grep -q "org.gradle.jvmargs" android/gradle.properties || echo "org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8" >> android/gradle.properties
           grep -q "org.gradle.daemon=false" android/gradle.properties || echo "org.gradle.daemon=false" >> android/gradle.properties
           grep -q "org.gradle.parallel=false" android/gradle.properties || echo "org.gradle.parallel=false" >> android/gradle.properties
           grep -q "org.gradle.workers.max=2" android/gradle.properties || echo "org.gradle.workers.max=2" >> android/gradle.properties
 
-          # ضبط compileSdk إلى 35
           if [ -f android/app/build.gradle.kts ]; then
             sed -i -E 's/compileSdk[[:space:]]*=[[:space:]]*[^[:space:]]+/compileSdk = 35/g' android/app/build.gradle.kts
           elif [ -f android/app/build.gradle ]; then
@@ -135,7 +129,7 @@ jobs:
             CURRENT_CODE=$(grep -oE 'versionCode[[:space:]]*=[[:space:]]*[0-9]+' android/app/build.gradle.kts | grep -oE '[0-9]+')
             CURRENT_NAME=$(grep -oE 'versionName[[:space:]]*=[[:space:]]*"[^"]+"' android/app/build.gradle.kts | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
             NEW_CODE=$((CURRENT_CODE + 1))
-            PATCH=$(echo $CURRENT_NAME | cut -d. -f3)
+            PATCH=$(echo $CURRENT_NAME | cut -d.3)
             NEW_PATCH=$((PATCH + 1))
             NEW_NAME="1.0.$NEW_PATCH"
             sed -i -E "s/versionCode[[:space:]]*=[[:space:]]*[0-9]+/versionCode = $NEW_CODE/g" android/app/build.gradle.kts
