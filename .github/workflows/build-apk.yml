@@ -31,12 +31,16 @@ jobs:
 
       - name: Adjust Android SDK versions
         run: |
-          sed -i 's/compileSdk = 35/compileSdk = 34/g' android/app/build.gradle.kts || true
-          sed -i 's/targetSdk = 35/targetSdk = 34/g' android/app/build.gradle.kts || true
-          sed -i 's/compileSdk 35/compileSdk 34/g' android/app/build.gradle || true
-          sed -i 's/targetSdk 35/targetSdk 34/g' android/app/build.gradle || true
-          sed -i 's/compileSdkVersion 35/compileSdkVersion 34/g' android/app/build.gradle || true
-          sed -i 's/targetSdkVersion 35/targetSdkVersion 34/g' android/app/build.gradle || true
+          if [ -f android/app/build.gradle.kts ]; then
+            sed -i 's/compileSdk = 35/compileSdk = 34/g' android/app/build.gradle.kts
+            sed -i 's/targetSdk = 35/targetSdk = 34/g' android/app/build.gradle.kts
+          fi
+          if [ -f android/app/build.gradle ]; then
+            sed -i 's/compileSdk 35/compileSdk 34/g' android/app/build.gradle
+            sed -i 's/targetSdk 35/targetSdk 34/g' android/app/build.gradle
+            sed -i 's/compileSdkVersion 35/compileSdkVersion 34/g' android/app/build.gradle
+            sed -i 's/targetSdkVersion 35/targetSdkVersion 34/g' android/app/build.gradle
+          fi
 
       - name: Force Kotlin 1.9.24
         run: |
@@ -55,8 +59,8 @@ jobs:
           mkdir -p android/app
           if [ -n "${{ secrets.GOOGLE_SERVICES_JSON }}" ]; then
             cat << 'EOF' > android/app/google-services.json
-          ${{ secrets.GOOGLE_SERVICES_JSON }}
-          EOF
+${{ secrets.GOOGLE_SERVICES_JSON }}
+EOF
           fi
 
           if [ ! -f "android/app/google-services.json" ]; then
@@ -67,28 +71,38 @@ jobs:
       - name: Add Firebase Plugin to Gradle
         run: |
           if [ -f android/app/build.gradle ]; then
-            sed -i '/dev.flutter.flutter-gradle-plugin/a \    id "com.google.gms.google-services"' android/app/build.gradle
+            if ! grep -q 'com.google.gms.google-services' android/app/build.gradle; then
+              sed -i '/dev.flutter.flutter-gradle-plugin/a \    id "com.google.gms.google-services"' android/app/build.gradle
+            fi
           fi
+
           if [ -f android/app/build.gradle.kts ]; then
-            sed -i '/dev.flutter.flutter-gradle-plugin/a \    id("com.google.gms.google-services")' android/app/build.gradle.kts
+            if ! grep -q 'com.google.gms.google-services' android/app/build.gradle.kts; then
+              sed -i '/dev.flutter.flutter-gradle-plugin/a \    id("com.google.gms.google-services")' android/app/build.gradle.kts
+            fi
           fi
 
           if [ -f android/settings.gradle ]; then
-            sed -i '/dev.flutter.flutter-plugin-loader/a \    id "com.google.gms.google-services" version "4.4.2" apply false' android/settings.gradle
+            if ! grep -q 'com.google.gms.google-services' android/settings.gradle; then
+              sed -i '/dev.flutter.flutter-plugin-loader/a \    id "com.google.gms.google-services" version "4.4.2" apply false' android/settings.gradle
+            fi
           fi
+
           if [ -f android/settings.gradle.kts ]; then
-            sed -i '/dev.flutter.flutter-plugin-loader/a \    id("com.google.gms.google-services") version "4.4.2" apply false' android/settings.gradle.kts
+            if ! grep -q 'com.google.gms.google-services' android/settings.gradle.kts; then
+              sed -i '/dev.flutter.flutter-plugin-loader/a \    id("com.google.gms.google-services") version "4.4.2" apply false' android/settings.gradle.kts
+            fi
           fi
 
       - name: Generate Supabase config
         run: |
           mkdir -p lib/services
           cat << EOF > lib/services/supabase_config.dart
-          class SupabaseConfig {
-            static const String url = '${{ secrets.SUPABASE_URL }}';
-            static const String anonKey = '${{ secrets.SUPABASE_ANON_KEY }}';
-          }
-          EOF
+class SupabaseConfig {
+  static const String url = '${{ secrets.SUPABASE_URL }}';
+  static const String anonKey = '${{ secrets.SUPABASE_ANON_KEY }}';
+}
+EOF
           cat lib/services/supabase_config.dart
 
       - name: Clean Project
