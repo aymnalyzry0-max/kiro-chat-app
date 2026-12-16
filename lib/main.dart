@@ -1,15 +1,16 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/setup_profile_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   try {
-    // إضافة مهلة 10 ثوانٍ لمنع التعليق إذا كان الإنترنت ضعيفاً
     await Firebase.initializeApp(
       options: const FirebaseOptions(
         apiKey: 'AIzaSyBZ71rHskTpH7O5fPGHh3CPsFc7ICZBjqI',
@@ -25,7 +26,6 @@ Future<void> main() async {
       },
     );
   } catch (e) {
-    // إذا فشل الاتصال، تظهر هذه الشاشة بدلاً من التعليق
     runApp(MaterialApp(
       debugShowCheckedModeBanner: false,
       home: Scaffold(
@@ -70,14 +70,40 @@ class KiroApp extends StatelessWidget {
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
+              backgroundColor: Color(0xFF0B0C10),
+              body: Center(child: CircularProgressIndicator(color: Color(0xFFE5B84B))),
             );
           }
-          // تم إزالة كلمة const من هنا لحل مشكلة البناء
-          if (snapshot.hasData && snapshot.data != null) {
-            return HomeScreen();
+
+          final user = snapshot.data;
+          if (user == null) {
+            return const LoginScreen();
           }
-          return LoginScreen();
+
+          // مسجل دخول → تحقق من وجود kiroId في Firestore
+          return StreamBuilder<DocumentSnapshot>(
+            stream: FirebaseFirestore.instance
+                .collection('users')
+                .doc(user.uid)
+                .snapshots(),
+            builder: (context, userSnap) {
+              if (!userSnap.hasData) {
+                return const Scaffold(
+                  backgroundColor: Color(0xFF0B0C10),
+                  body: Center(child: CircularProgressIndicator(color: Color(0xFFE5B84B))),
+                );
+              }
+
+              final data = userSnap.data!.data() as Map<String, dynamic>?;
+              final kiroId = (data?['kiroId'] ?? '').toString().trim();
+
+              if (kiroId.isEmpty) {
+                return const SetupProfileScreen();
+              }
+
+              return const HomeScreen();
+            },
+          );
         },
       ),
     );
