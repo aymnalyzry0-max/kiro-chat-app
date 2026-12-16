@@ -1,4 +1,4 @@
-name: Build & Release Flutter APK
+Name: Build & Release Flutter APK
 
 on:
   push:
@@ -30,9 +30,6 @@ jobs:
 
       - name: Force Clean Android Directory
         run: |
-          rm -rf android
-          flutter create . --platforms=android --project-name kiro_app --org com.example
-
           sed -i 's/compileSdk = 35/compileSdk = 34/g' android/app/build.gradle.kts || true
           sed -i 's/targetSdk = 35/targetSdk = 34/g' android/app/build.gradle.kts || true
           sed -i 's/compileSdk 35/compileSdk 34/g' android/app/build.gradle || true
