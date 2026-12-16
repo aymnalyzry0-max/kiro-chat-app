@@ -35,59 +35,31 @@ jobs:
             sed -i 's/compileSdk = 35/compileSdk = 34/g' android/app/build.gradle.kts
             sed -i 's/targetSdk = 35/targetSdk = 34/g' android/app/build.gradle.kts
           fi
-          if [ -f android/app/build.gradle ]; then
-            sed -i 's/compileSdk 35/compileSdk 34/g' android/app/build.gradle
-            sed -i 's/targetSdk 35/targetSdk 34/g' android/app/build.gradle
-            sed -i 's/compileSdkVersion 35/compileSdkVersion 34/g' android/app/build.gradle
-            sed -i 's/targetSdkVersion 35/targetSdkVersion 34/g' android/app/build.gradle
-          fi
 
       - name: Force Kotlin 1.9.24
         run: |
           if [ -f android/settings.gradle.kts ]; then
             sed -i 's|id("org.jetbrains.kotlin.android") version "[^"]*" apply false|id("org.jetbrains.kotlin.android") version "1.9.24" apply false|g' android/settings.gradle.kts
           fi
-          if [ -f android/settings.gradle ]; then
-            sed -i 's|id "org.jetbrains.kotlin.android" version "[^"]*" apply false|id "org.jetbrains.kotlin.android" version "1.9.24" apply false|g' android/settings.gradle
-          fi
-          if [ -f android/build.gradle ]; then
-            sed -i "s|ext.kotlin_version = .*|ext.kotlin_version = '1.9.24'|g" android/build.gradle
-          fi
 
       - name: Create and Verify google-services.json
         run: |
           mkdir -p android/app
           if [ -n "${{ secrets.GOOGLE_SERVICES_JSON }}" ]; then
-            cat << 'EOF' > android/app/google-services.json
-${{ secrets.GOOGLE_SERVICES_JSON }}
-EOF
+            printf '%s\n' '${{ secrets.GOOGLE_SERVICES_JSON }}' > android/app/google-services.json
           fi
-
           if [ ! -f "android/app/google-services.json" ]; then
-            echo "❌ ERROR: android/app/google-services.json is missing!"
+            echo "ERROR: android/app/google-services.json is missing!"
             exit 1
           fi
 
       - name: Add Firebase Plugin to Gradle
         run: |
-          if [ -f android/app/build.gradle ]; then
-            if ! grep -q 'com.google.gms.google-services' android/app/build.gradle; then
-              sed -i '/dev.flutter.flutter-gradle-plugin/a \    id "com.google.gms.google-services"' android/app/build.gradle
-            fi
-          fi
-
           if [ -f android/app/build.gradle.kts ]; then
             if ! grep -q 'com.google.gms.google-services' android/app/build.gradle.kts; then
               sed -i '/dev.flutter.flutter-gradle-plugin/a \    id("com.google.gms.google-services")' android/app/build.gradle.kts
             fi
           fi
-
-          if [ -f android/settings.gradle ]; then
-            if ! grep -q 'com.google.gms.google-services' android/settings.gradle; then
-              sed -i '/dev.flutter.flutter-plugin-loader/a \    id "com.google.gms.google-services" version "4.4.2" apply false' android/settings.gradle
-            fi
-          fi
-
           if [ -f android/settings.gradle.kts ]; then
             if ! grep -q 'com.google.gms.google-services' android/settings.gradle.kts; then
               sed -i '/dev.flutter.flutter-plugin-loader/a \    id("com.google.gms.google-services") version "4.4.2" apply false' android/settings.gradle.kts
@@ -97,13 +69,12 @@ EOF
       - name: Generate Supabase config
         run: |
           mkdir -p lib/services
-          cat << EOF > lib/services/supabase_config.dart
-class SupabaseConfig {
-  static const String url = '${{ secrets.SUPABASE_URL }}';
-  static const String anonKey = '${{ secrets.SUPABASE_ANON_KEY }}';
-}
-EOF
-          cat lib/services/supabase_config.dart
+          {
+            echo "class SupabaseConfig {"
+            echo "  static const String url = '${{ secrets.SUPABASE_URL }}';"
+            echo "  static const String anonKey = '${{ secrets.SUPABASE_ANON_KEY }}';"
+            echo "}"
+          } > lib/services/supabase_config.dart
 
       - name: Clean Project
         run: flutter clean
