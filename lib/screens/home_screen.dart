@@ -29,11 +29,12 @@ class _HomeScreenState extends State<HomeScreen> {
   static const Color _goldLight = Color(0xFFFFDF85);
   static const Color _textSecondary = Color(0xFF9AA3B2);
 
+  // ✅ Kiro ID = 777 + 7 أرقام من uid
   String get _kiroId {
     final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null || uid.isEmpty) return 'KR.000000';
-    final short = uid.length >= 6 ? uid.substring(uid.length - 6) : uid.padLeft(6, '0');
-    return 'KR.${short.toUpperCase()}';
+    if (uid == null || uid.isEmpty) return '7770000000';
+    final short = uid.length >= 7 ? uid.substring(uid.length - 7) : uid.padLeft(7, '0');
+    return '777${short.toUpperCase()}';
   }
 
   String _buildDirectChatId(String uidA, String uidB) {
@@ -41,13 +42,17 @@ class _HomeScreenState extends State<HomeScreen> {
     return '${sorted[0]}_${sorted[1]}';
   }
 
+  // ✅ يقبل 10 أرقام تبدأ بـ 777 (مع أو بدون KR.)
   String _normalizeKiroCode(String input) {
     final cleaned = input.trim().toUpperCase();
     if (cleaned.isEmpty) return '';
-    final digitsOrCode = cleaned.replaceFirst(RegExp(r'^#?KR[.\-]?'), '');
-    if (digitsOrCode.isEmpty) return '';
-    if (!RegExp(r'^[A-Z0-9]+$').hasMatch(digitsOrCode)) return '';
-    return 'KR.$digitsOrCode';
+    final digits = cleaned
+        .replaceFirst(RegExp(r'^#?KR[.\-]?'), '')
+        .replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty) return '';
+    if (digits.length != 10) return '';
+    if (!digits.startsWith('777')) return '';
+    return digits;
   }
 
   @override
@@ -73,6 +78,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }, SetOptions(merge: true));
   }
 
+  // ✅ لا نكتب kiroId هنا (يُحفظ في SetupProfileScreen فقط)
   Future<void> _syncCurrentUserProfile() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
@@ -88,7 +94,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
     await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
       'uid': user.uid,
-      'kiroId': _kiroId,
       'name': finalName,
       'isOnline': true,
       'lastSeen': FieldValue.serverTimestamp(),
@@ -129,7 +134,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   textDirection: TextDirection.ltr,
                   style: const TextStyle(color: Colors.white),
                   decoration: InputDecoration(
-                    hintText: 'مثال: 911066 أو KR.911066',
+                    hintText: 'مثال: 7771234567',
                     hintStyle: const TextStyle(color: _textSecondary),
                     filled: true,
                     fillColor: _bgDark,
@@ -137,7 +142,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text('أدخل Kiro ID الصحيح لإضافة صديقك.', style: TextStyle(color: _textSecondary, fontSize: 12)),
+                const Text('أدخل Kiro ID الصحيح (10 أرقام تبدأ بـ 777) لإضافة صديقك.', style: TextStyle(color: _textSecondary, fontSize: 12)),
               ],
             ),
             actions: [
@@ -153,7 +158,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         if (formattedCode.isEmpty) {
                           if (ctx.mounted) {
                             ScaffoldMessenger.of(ctx).showSnackBar(
-                              const SnackBar(content: Text('Kiro ID غير صالح'), backgroundColor: Colors.redAccent),
+                              const SnackBar(content: Text('Kiro ID غير صالح (يجب أن يكون 10 أرقام تبدأ بـ 777)'), backgroundColor: Colors.redAccent),
                             );
                           }
                           return;
@@ -1022,7 +1027,7 @@ class _HomeScreenState extends State<HomeScreen> {
             final d = doc.data() as Map<String, dynamic>? ?? {};
             final friendUid = (d['uid'] ?? '').toString();
             final fallbackName = (d['name'] ?? 'صديق').toString();
-            final kiroId = (d['kiroId'] ?? 'KR.000000').toString();
+            final kiroId = (d['kiroId'] ?? '7770000000').toString();
 
             if (friendUid.isEmpty) {
               return _friendTile(
