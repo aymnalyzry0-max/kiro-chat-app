@@ -1,8 +1,9 @@
-Name: Build & Release Flutter APK
+name: Build & Release Flutter APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -19,16 +20,16 @@ jobs:
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
-          distribution: 'zulu'
+          distribution: zulu
           java-version: '17'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.27.0'
-          channel: 'stable'
+          channel: stable
 
-      - name: Force Clean Android Directory
+      - name: Adjust Android SDK versions
         run: |
           sed -i 's/compileSdk = 35/compileSdk = 34/g' android/app/build.gradle.kts || true
           sed -i 's/targetSdk = 35/targetSdk = 34/g' android/app/build.gradle.kts || true
@@ -79,9 +80,9 @@ jobs:
             sed -i '/dev.flutter.flutter-plugin-loader/a \    id("com.google.gms.google-services") version "4.4.2" apply false' android/settings.gradle.kts
           fi
 
-      # ✅ الخطوة الجديدة (Supabase)
       - name: Generate Supabase config
         run: |
+          mkdir -p lib/services
           cat << EOF > lib/services/supabase_config.dart
           class SupabaseConfig {
             static const String url = '${{ secrets.SUPABASE_URL }}';
