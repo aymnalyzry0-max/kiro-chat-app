@@ -29,58 +29,43 @@ jobs:
           flutter-version: '3.27.0'
           channel: stable
 
-      - name: Adjust Android SDK versions and enable AndroidX
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Configure Android & Memory
         run: |
           mkdir -p android
           touch android/gradle.properties
+
+          # إعدادات AndroidX
           grep -q "android.useAndroidX=true" android/gradle.properties || echo "android.useAndroidX=true" >> android/gradle.properties
           grep -q "android.enableJetifier=true" android/gradle.properties || echo "android.enableJetifier=true" >> android/gradle.properties
 
+          # إعدادات الذاكرة (لحل OutOfMemory)
+          grep -q "org.gradle.jvmargs" android/gradle.properties || echo "org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8" >> android/gradle.properties
+          grep -q "org.gradle.daemon=false" android/gradle.properties || echo "org.gradle.daemon=false" >> android/gradle.properties
+          grep -q "org.gradle.parallel=false" android/gradle.properties || echo "org.gradle.parallel=false" >> android/gradle.properties
+          grep -q "org.gradle.workers.max=2" android/gradle.properties || echo "org.gradle.workers.max=2" >> android/gradle.properties
+
+          # ضبط compileSdk إلى 35
           if [ -f android/app/build.gradle.kts ]; then
             sed -i -E 's/compileSdk[[:space:]]*=[[:space:]]*[^[:space:]]+/compileSdk = 35/g' android/app/build.gradle.kts
-            sed -i -E 's/targetSdk[[:space:]]*=[[:space:]]*[^[:space:]]+/targetSdk = 34/g' android/app/build.gradle.kts
           elif [ -f android/app/build.gradle ]; then
             sed -i -E 's/compileSdkVersion[[:space:]]+[^[:space:]]+/compileSdkVersion 35/g' android/app/build.gradle
-            sed -i -E 's/targetSdkVersion[[:space:]]+[^[:space:]]+/targetSdkVersion 34/g' android/app/build.gradle
           fi
 
-      - name: Force Kotlin 1.9.24
-        run: |
-          if [ -f android/settings.gradle.kts ]; then
-            sed -i 's|id("org.jetbrains.kotlin.android") version "[^"]*" apply false|id("org.jetbrains.kotlin.android") version "1.9.24" apply false|g' android/settings.gradle.kts
-          fi
-
-      - name: Create and Verify google-services.json
+      - name: Create google-services.json
         run: |
           mkdir -p android/app
           if [ -n "${{ secrets.GOOGLE_SERVICES_JSON }}" ]; then
             printf '%s\n' '${{ secrets.GOOGLE_SERVICES_JSON }}' > android/app/google-services.json
           fi
           if [ ! -f "android/app/google-services.json" ]; then
-            echo "ERROR: android/app/google-services.json is missing!"
+            echo "ERROR: google-services.json is missing!"
             exit 1
           fi
 
-      - name: Add Firebase Plugin to Gradle
-        run: |
-          if [ -f android/app/build.gradle.kts ]; then
-            if ! grep -q 'com.google.gms.google-services' android/app/build.gradle.kts; then
-              sed -i '/dev.flutter.flutter-gradle-plugin/a \    id("com.google.gms.google-services")' android/app/build.gradle.kts
-            fi
-          fi
-
-      - name: Generate Supabase config
-        run: |
-          mkdir -p lib/services
-          cat << 'EOF' > lib/services/supabase_config.dart
-          class SupabaseConfig {
-            static const String url = '${{ secrets.SUPABASE_URL }}';
-            static const String anonKey = '${{ secrets.SUPABASE_ANON_KEY }}';
-          }
-          EOF
-          cat lib/services/supabase_config.dart
-
-      - name: Ensure Android Resources Exist (Icon & Themes)
+      - name: Ensure Android Resources Exist
         run: |
           mkdir -p android/app/src/main/res/values
           for d in mipmap-hdpi mipmap-mdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
@@ -111,14 +96,24 @@ jobs:
                   with open(path, 'wb') as f: f.write(data)
           "
 
+      - name: Generate Supabase config
+        run: |
+          mkdir -p lib/services
+          cat << 'EOF' > lib/services/supabase_config.dart
+          class SupabaseConfig {
+            static const String url = '${{ secrets.SUPABASE_URL }}';
+            static const String anonKey = '${{ secrets.SUPABASE_ANON_KEY }}';
+          }
+          EOF
+
       - name: Clean Project
         run: flutter clean
 
-      - name: Get Flutter dependencies
+      - name: Get Dependencies
         run: flutter pub get
 
       - name: Build APK
-        run: flutter build apk --release
+        run: flutter build apk --release --no-tree-shake-icons
 
       - name: Upload Release APK
         uses: softprops/action-gh-release@v2
@@ -129,3 +124,23 @@ jobs:
           files: build/app/outputs/flutter-apk/app-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Bump App Version After Success
+        if: success()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          if [ -f android/app/build.gradle.kts ]; then
+            CURRENT_CODE=$(grep -oE 'versionCode[[:space:]]*=[[:space:]]*[0-9]+' android/app/build.gradle.kts | grep -oE '[0-9]+')
+            CURRENT_NAME=$(grep -oE 'versionName[[:space:]]*=[[:space:]]*"[^"]+"' android/app/build.gradle.kts | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+            NEW_CODE=$((CURRENT_CODE + 1))
+            PATCH=$(echo $CURRENT_NAME | cut -d. -f3)
+            NEW_PATCH=$((PATCH + 1))
+            NEW_NAME="1.0.$NEW_PATCH"
+            sed -i -E "s/versionCode[[:space:]]*=[[:space:]]*[0-9]+/versionCode = $NEW_CODE/g" android/app/build.gradle.kts
+            sed -i -E "s/versionName[[:space:]]*=[[:space:]]*\"[^\"]+\"/versionName = \"$NEW_NAME\"/g" android/app/build.gradle.kts
+            git add android/app/build.gradle.kts
+            git commit -m "chore: bump app version to $NEW_NAME ($NEW_CODE) [skip ci]" || echo "No changes"
+            git push
+          fi
