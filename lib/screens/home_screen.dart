@@ -21,6 +21,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isSearching = false;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  bool _lowDataMode = false;
 
   static const Color _bgDark = Color(0xFF0B0C10);
   static const Color _cardDark = Color(0xFF151821);
@@ -39,7 +40,6 @@ class _HomeScreenState extends State<HomeScreen> {
     return '777$suffix';
   }
 
-  }
   String _buildDirectChatId(String uidA, String uidB) {
     final sorted = [uidA, uidB]..sort();
     return '${sorted[0]}_${sorted[1]}';
@@ -94,6 +94,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
       'uid': user.uid,
+      'kiroId': _kiroId,
       if (finalName.isNotEmpty) 'name': finalName,
       'isOnline': true,
       'lastSeen': FieldValue.serverTimestamp(),
@@ -107,7 +108,10 @@ class _HomeScreenState extends State<HomeScreen> {
       SnackBar(
         backgroundColor: _cardDark,
         behavior: SnackBarBehavior.floating,
-        content: Text('تم نسخ Kiro ID: $_kiroId', style: const TextStyle(color: _goldLight, fontWeight: FontWeight.bold)),
+        content: Text(
+          'تم نسخ Kiro ID: $_kiroId',
+          style: const TextStyle(color: _goldLight, fontWeight: FontWeight.bold),
+        ),
       ),
     );
   }
@@ -124,8 +128,14 @@ class _HomeScreenState extends State<HomeScreen> {
           textDirection: TextDirection.rtl,
           child: AlertDialog(
             backgroundColor: _cardDark,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: _goldPrimary.withOpacity(0.4))),
-            title: const Text('إضافة صديق بـ Kiro ID', style: TextStyle(color: _goldLight, fontWeight: FontWeight.bold)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: _goldPrimary.withOpacity(0.4)),
+            ),
+            title: const Text(
+              'إضافة صديق بـ Kiro ID',
+              style: TextStyle(color: _goldLight, fontWeight: FontWeight.bold),
+            ),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -138,17 +148,29 @@ class _HomeScreenState extends State<HomeScreen> {
                     hintStyle: const TextStyle(color: _textSecondary),
                     filled: true,
                     fillColor: _bgDark,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: _goldPrimary.withOpacity(0.3))),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: _goldPrimary.withOpacity(0.3)),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text('أدخل Kiro ID الصحيح (10 أرقام تبدأ بـ 777).', style: TextStyle(color: _textSecondary, fontSize: 12)),
+                const Text(
+                  'أدخل Kiro ID الصحيح (10 أرقام تبدأ بـ 777).',
+                  style: TextStyle(color: _textSecondary, fontSize: 12),
+                ),
               ],
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء', style: TextStyle(color: _textSecondary))),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء', style: TextStyle(color: _textSecondary)),
+              ),
               ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: _goldPrimary, foregroundColor: _bgDark),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _goldPrimary,
+                  foregroundColor: _bgDark,
+                ),
                 onPressed: isSaving
                     ? null
                     : () async {
@@ -158,7 +180,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         if (formattedCode.isEmpty) {
                           if (ctx.mounted) {
                             ScaffoldMessenger.of(ctx).showSnackBar(
-                              const SnackBar(content: Text('Kiro ID غير صالح (يجب أن يكون 10 أرقام تبدأ بـ 777)'), backgroundColor: Colors.redAccent),
+                              const SnackBar(
+                                content: Text('Kiro ID غير صالح (يجب أن يكون 10 أرقام تبدأ بـ 777)'),
+                                backgroundColor: Colors.redAccent,
+                              ),
                             );
                           }
                           return;
@@ -176,7 +201,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             setDialogState(() => isSaving = false);
                             if (ctx.mounted) {
                               ScaffoldMessenger.of(ctx).showSnackBar(
-                                SnackBar(content: Text('لا يوجد مستخدم بـ Kiro ID: $formattedCode'), backgroundColor: Colors.redAccent),
+                                SnackBar(
+                                  content: Text('لا يوجد مستخدم بـ Kiro ID: $formattedCode'),
+                                  backgroundColor: Colors.redAccent,
+                                ),
                               );
                             }
                             return;
@@ -191,7 +219,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             setDialogState(() => isSaving = false);
                             if (ctx.mounted) {
                               ScaffoldMessenger.of(ctx).showSnackBar(
-                                const SnackBar(content: Text('لا يمكنك إضافة نفسك!'), backgroundColor: Colors.redAccent),
+                                const SnackBar(
+                                  content: Text('لا يمكنك إضافة نفسك!'),
+                                  backgroundColor: Colors.redAccent,
+                                ),
                               );
                             }
                             return;
@@ -234,7 +265,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         }
                       },
                 child: isSaving
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: _bgDark))
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: _bgDark),
+                      )
                     : const Text('إضافة'),
               ),
             ],
@@ -256,8 +291,14 @@ class _HomeScreenState extends State<HomeScreen> {
           textDirection: TextDirection.rtl,
           child: AlertDialog(
             backgroundColor: _cardDark,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: _goldPrimary.withOpacity(0.4))),
-            title: const Text('إنشاء مجموعة', style: TextStyle(color: _goldLight, fontWeight: FontWeight.bold)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: _goldPrimary.withOpacity(0.4)),
+            ),
+            title: const Text(
+              'إنشاء مجموعة',
+              style: TextStyle(color: _goldLight, fontWeight: FontWeight.bold),
+            ),
             content: TextField(
               controller: titleController,
               style: const TextStyle(color: Colors.white),
@@ -266,13 +307,22 @@ class _HomeScreenState extends State<HomeScreen> {
                 hintStyle: const TextStyle(color: _textSecondary),
                 filled: true,
                 fillColor: _bgDark,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: _goldPrimary.withOpacity(0.3))),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: _goldPrimary.withOpacity(0.3)),
+                ),
               ),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء', style: TextStyle(color: _textSecondary))),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء', style: TextStyle(color: _textSecondary)),
+              ),
               ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: _goldPrimary, foregroundColor: _bgDark),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _goldPrimary,
+                  foregroundColor: _bgDark,
+                ),
                 onPressed: isSaving
                     ? null
                     : () async {
@@ -294,7 +344,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         }
                       },
                 child: isSaving
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: _bgDark))
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: _bgDark),
+                      )
                     : const Text('إنشاء'),
               ),
             ],
@@ -311,7 +365,10 @@ class _HomeScreenState extends State<HomeScreen> {
         textDirection: TextDirection.rtl,
         child: AlertDialog(
           backgroundColor: _cardDark,
-          title: Text(isGroup ? 'حذف المجموعة' : 'حذف المحادثة', style: const TextStyle(color: _goldPrimary)),
+          title: Text(
+            isGroup ? 'حذف المجموعة' : 'حذف المحادثة',
+            style: const TextStyle(color: _goldPrimary),
+          ),
           content: Text(
             isGroup
                 ? 'هل تريد حذف المجموعة وكل رسائلها؟ (لا يمكن استرجاعها)'
@@ -321,7 +378,10 @@ class _HomeScreenState extends State<HomeScreen> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.redAccent,
+                foregroundColor: Colors.white,
+              ),
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text('حذف'),
             ),
@@ -366,11 +426,17 @@ class _HomeScreenState extends State<HomeScreen> {
         child: AlertDialog(
           backgroundColor: _cardDark,
           title: const Text('إزالة الصديق', style: TextStyle(color: _goldPrimary)),
-          content: Text('هل تريد إزالة "$peerName" من قائمة الأصدقاء؟', style: const TextStyle(color: Colors.white70)),
+          content: Text(
+            'هل تريد إزالة "$peerName" من قائمة الأصدقاء؟',
+            style: const TextStyle(color: Colors.white70),
+          ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.redAccent,
+                foregroundColor: Colors.white,
+              ),
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text('إزالة'),
             ),
@@ -395,7 +461,9 @@ class _HomeScreenState extends State<HomeScreen> {
   void _openChat({required String chatId, required String peerName, required String peerIdLabel}) {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => ChatScreen(chatId: chatId, peerName: peerName, peerIdLabel: peerIdLabel)),
+      MaterialPageRoute(
+        builder: (_) => ChatScreen(chatId: chatId, peerName: peerName, peerIdLabel: peerIdLabel),
+      ),
     );
   }
 
@@ -413,11 +481,29 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  void _toggleLowDataMode() {
+    setState(() => _lowDataMode = !_lowDataMode);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: _cardDark,
+        behavior: SnackBarBehavior.floating,
+        content: Text(
+          _lowDataMode
+              ? 'تم تفعيل وضع توفير البيانات (إيقاف تحميل الصور تلقائياً)'
+              : 'تم إيقاف وضع توفير البيانات',
+          style: const TextStyle(color: _goldLight, fontSize: 12.5),
+        ),
+      ),
+    );
+  }
+
   void _showMoreMenu() {
     showModalBottomSheet(
       context: context,
       backgroundColor: _cardDark,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (context) => Directionality(
         textDirection: TextDirection.rtl,
         child: Padding(
@@ -425,28 +511,61 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(width: 42, height: 4, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2))),
+              Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.white24,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
               const SizedBox(height: 16),
               ListTile(
                 leading: const Icon(Icons.person_add_alt_1, color: _goldPrimary),
                 title: const Text('إضافة صديق', style: TextStyle(color: Colors.white)),
-                onTap: () { Navigator.pop(context); _openAddFriendDialog(); },
+                onTap: () {
+                  Navigator.pop(context);
+                  _openAddFriendDialog();
+                },
               ),
               ListTile(
                 leading: const Icon(Icons.group_add_outlined, color: _goldPrimary),
                 title: const Text('إنشاء مجموعة', style: TextStyle(color: Colors.white)),
-                onTap: () { Navigator.pop(context); _openCreateGroupDialog(); },
+                onTap: () {
+                  Navigator.pop(context);
+                  _openCreateGroupDialog();
+                },
+              ),
+              ListTile(
+                leading: Icon(
+                  _lowDataMode ? Icons.data_saver_on_rounded : Icons.data_saver_off_rounded,
+                  color: _lowDataMode ? Colors.greenAccent : _goldPrimary,
+                ),
+                title: Text(
+                  _lowDataMode ? 'إيقاف وضع توفير البيانات' : 'تفعيل وضع توفير البيانات',
+                  style: const TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(context);
+                  _toggleLowDataMode();
+                },
               ),
               ListTile(
                 leading: const Icon(Icons.copy_rounded, color: _goldPrimary),
                 title: const Text('نسخ Kiro ID', style: TextStyle(color: Colors.white)),
                 subtitle: Text(_kiroId, style: const TextStyle(color: _textSecondary)),
-                onTap: () { Navigator.pop(context); _copyKiroId(); },
+                onTap: () {
+                  Navigator.pop(context);
+                  _copyKiroId();
+                },
               ),
               ListTile(
                 leading: const Icon(Icons.settings, color: _goldPrimary),
                 title: const Text('الإعدادات', style: TextStyle(color: Colors.white)),
-                onTap: () { Navigator.pop(context); _openSettings(); },
+                onTap: () {
+                  Navigator.pop(context);
+                  _openSettings();
+                },
               ),
               const Divider(color: Colors.white12),
               ListTile(
@@ -494,8 +613,15 @@ class _HomeScreenState extends State<HomeScreen> {
             onTap: _openSettings,
             child: Container(
               padding: const EdgeInsets.all(2),
-              decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [_goldLight, _goldPrimary])),
-              child: const CircleAvatar(radius: 20, backgroundColor: _cardDark, child: Icon(Icons.person, color: _goldLight)),
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(colors: [_goldLight, _goldPrimary]),
+              ),
+              child: const CircleAvatar(
+                radius: 20,
+                backgroundColor: _cardDark,
+                child: Icon(Icons.person, color: _goldLight),
+              ),
             ),
           ),
           const SizedBox(width: 10),
@@ -505,11 +631,33 @@ class _HomeScreenState extends State<HomeScreen> {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
             ).createShader(bounds),
-            child: const Text('KIRO', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: 3, color: Colors.white)),
+            child: const Text(
+              'KIRO',
+              style: TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 3,
+                color: Colors.white,
+              ),
+            ),
           ),
           const Spacer(),
-          IconButton(icon: const Icon(Icons.search_rounded, color: _goldLight), onPressed: () => setState(() => _isSearching = true)),
-          IconButton(icon: const Icon(Icons.more_vert, color: _goldLight), onPressed: _showMoreMenu),
+          IconButton(
+            tooltip: 'توفير البيانات',
+            icon: Icon(
+              _lowDataMode ? Icons.data_saver_on_rounded : Icons.data_saver_off_rounded,
+              color: _lowDataMode ? Colors.greenAccent : _goldLight,
+            ),
+            onPressed: _toggleLowDataMode,
+          ),
+          IconButton(
+            icon: const Icon(Icons.search_rounded, color: _goldLight),
+            onPressed: () => setState(() => _isSearching = true),
+          ),
+          IconButton(
+            icon: const Icon(Icons.more_vert, color: _goldLight),
+            onPressed: _showMoreMenu,
+          ),
         ],
       ),
     );
@@ -541,7 +689,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 hintStyle: const TextStyle(color: _textSecondary),
                 filled: true,
                 fillColor: _cardDark,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(24),
+                  borderSide: BorderSide.none,
+                ),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               ),
             ),
@@ -566,7 +717,10 @@ class _HomeScreenState extends State<HomeScreen> {
       height: 90,
       child: StreamBuilder<QuerySnapshot>(
         stream: FirebaseFirestore.instance
-            .collection('users').doc(uid).collection('friends').snapshots(),
+            .collection('users')
+            .doc(uid)
+            .collection('friends')
+            .snapshots(),
         builder: (context, friendsSnap) {
           final friendUids = (friendsSnap.data?.docs ?? [])
               .map((d) => (d.data() as Map)['uid']?.toString() ?? '')
@@ -593,6 +747,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     final first = docs.first.data() as Map<String, dynamic>;
                     final userName = (first['userName'] ?? 'صديق').toString();
                     final imageUrl = first['imageUrl']?.toString();
+                    final showImage = !_lowDataMode && imageUrl != null && imageUrl.isNotEmpty;
 
                     return Padding(
                       padding: const EdgeInsets.only(left: 12),
@@ -619,8 +774,8 @@ class _HomeScreenState extends State<HomeScreen> {
                               child: CircleAvatar(
                                 radius: 26,
                                 backgroundColor: _cardDark,
-                                backgroundImage: imageUrl != null ? NetworkImage(imageUrl) : null,
-                                child: imageUrl == null
+                                backgroundImage: showImage ? NetworkImage(imageUrl) : null,
+                                child: !showImage
                                     ? const Icon(Icons.person, color: _goldLight, size: 26)
                                     : null,
                               ),
@@ -660,6 +815,7 @@ class _HomeScreenState extends State<HomeScreen> {
           final hasStories = myStories.isNotEmpty;
           final firstData = hasStories ? myStories.first.data() as Map<String, dynamic> : null;
           final imageUrl = firstData?['imageUrl']?.toString();
+          final showImage = !_lowDataMode && imageUrl != null && imageUrl.isNotEmpty;
 
           return GestureDetector(
             onTap: () {
@@ -691,9 +847,15 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: AlertDialog(
                           backgroundColor: _cardDark,
                           title: const Text('حذف قصصي', style: TextStyle(color: _goldPrimary)),
-                          content: const Text('هل تريد حذف كل قصصك؟', style: TextStyle(color: Colors.white70)),
+                          content: const Text(
+                            'هل تريد حذف كل قصصك؟',
+                            style: TextStyle(color: Colors.white70),
+                          ),
                           actions: [
-                            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: const Text('إلغاء'),
+                            ),
                             ElevatedButton(
                               style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
                               onPressed: () => Navigator.pop(ctx, true),
@@ -723,8 +885,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: CircleAvatar(
                         radius: 26,
                         backgroundColor: _cardDark,
-                        backgroundImage: imageUrl != null ? NetworkImage(imageUrl) : null,
-                        child: imageUrl == null
+                        backgroundImage: showImage ? NetworkImage(imageUrl) : null,
+                        child: !showImage
                             ? const Icon(Icons.person, color: _goldLight, size: 26)
                             : null,
                       ),
@@ -770,8 +932,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
         final docs = snapshot.data!.docs.where((doc) {
           final data = doc.data() as Map<String, dynamic>? ?? {};
+          final isGroup = data['isGroup'] == true;
+          if (_selectedIndex == 1 && isGroup) return false;
+          if (_selectedIndex == 2 && !isGroup) return false;
           if (_searchQuery.isEmpty) return true;
-          return (data['title'] ?? '').toString().contains(_searchQuery);
+          return (data['title'] ?? '')
+              .toString()
+              .toLowerCase()
+              .contains(_searchQuery.toLowerCase());
         }).toList();
 
         if (docs.isEmpty) {
@@ -779,7 +947,9 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Text(
-                'لا توجد محادثات بعد.\nاضغط ⋮ → إضافة صديق لبدء المحادثة.',
+                _selectedIndex == 2
+                    ? 'لا توجد مجموعات بعد.\nاضغط ⋮ → إنشاء مجموعة لبدء مجموعة جديدة.'
+                    : 'لا توجد محادثات بعد.\nاضغط ⋮ → إضافة صديق لبدء المحادثة.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: _textSecondary, fontSize: 14),
               ),
@@ -810,7 +980,8 @@ class _HomeScreenState extends State<HomeScreen> {
             String timeStr = '';
             if (lastTime != null) {
               final date = lastTime.toDate();
-              timeStr = '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+              timeStr =
+                  '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
             }
 
             if (isGroup) {
@@ -840,26 +1011,39 @@ class _HomeScreenState extends State<HomeScreen> {
                 final peerData = snap.data?.data() as Map<String, dynamic>? ?? {};
                 final peerName = (peerData['name'] ?? 'محادثة').toString();
                 final peerAvatar = peerData['avatarBase64']?.toString();
-                final peerBio = (peerData['bio'] ?? '').toString();
                 final isOnline = peerData['isOnline'] == true;
                 final lastSeen = peerData['lastSeen'] as Timestamp?;
+
+                if (_searchQuery.isNotEmpty &&
+                    !peerName.toLowerCase().contains(_searchQuery.toLowerCase())) {
+                  return const SizedBox.shrink();
+                }
 
                 String status = 'غير متصل';
                 if (isOnline) {
                   status = 'متصل الآن';
                 } else if (lastSeen != null) {
                   final diff = DateTime.now().difference(lastSeen.toDate());
-                  if (diff.inMinutes < 1) status = 'آخر ظهور: الآن';
-                  else if (diff.inMinutes < 60) status = 'آخر ظهور: قبل ${diff.inMinutes} د';
-                  else if (diff.inHours < 24) status = 'آخر ظهور: قبل ${diff.inHours} س';
-                  else status = 'آخر ظهور: قبل ${diff.inDays} ي';
+                  if (diff.inMinutes < 1) {
+                    status = 'آخر ظهور: الآن';
+                  } else if (diff.inMinutes < 60) {
+                    status = 'آخر ظهور: قبل ${diff.inMinutes} د';
+                  } else if (diff.inHours < 24) {
+                    status = 'آخر ظهور: قبل ${diff.inHours} س';
+                  } else {
+                    status = 'آخر ظهور: قبل ${diff.inDays} ي';
+                  }
                 }
 
                 final subtitle = lastMessage.isEmpty ? status : lastMessage;
                 final subtitleColor = isOnline ? Colors.greenAccent : _textSecondary;
 
                 return _chatTile(
-                  onTap: () => _openChat(chatId: doc.id, peerName: peerName, peerIdLabel: 'دردشة مباشرة'),
+                  onTap: () => _openChat(
+                    chatId: doc.id,
+                    peerName: peerName,
+                    peerIdLabel: 'دردشة مباشرة',
+                  ),
                   onLongPress: () => _deleteChat(doc.id, false),
                   onAvatarTap: () => _openFriendProfile(peerUid),
                   title: peerName,
@@ -890,6 +1074,8 @@ class _HomeScreenState extends State<HomeScreen> {
     VoidCallback? onAvatarTap,
     int unreadCount = 0,
   }) {
+    final showAvatar = !_lowDataMode && avatarBase64 != null && avatarBase64.isNotEmpty;
+
     return GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
@@ -911,9 +1097,13 @@ class _HomeScreenState extends State<HomeScreen> {
               child: CircleAvatar(
                 radius: 26,
                 backgroundColor: _goldPrimary,
-                backgroundImage: avatarBase64 != null ? MemoryImage(base64Decode(avatarBase64)) : null,
-                child: avatarBase64 == null
-                    ? Icon(isGroup ? Icons.groups_rounded : Icons.person, color: _bgDark, size: 26)
+                backgroundImage: showAvatar ? MemoryImage(base64Decode(avatarBase64)) : null,
+                child: !showAvatar
+                    ? Icon(
+                        isGroup ? Icons.groups_rounded : Icons.person,
+                        color: _bgDark,
+                        size: 26,
+                      )
                     : null,
               ),
             ),
@@ -996,14 +1186,20 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return StreamBuilder<QuerySnapshot>(
       stream: FirebaseFirestore.instance
-          .collection('users').doc(uid).collection('friends')
-          .orderBy('createdAt', descending: true).snapshots(),
+          .collection('users')
+          .doc(uid)
+          .collection('friends')
+          .orderBy('createdAt', descending: true)
+          .snapshots(),
       builder: (context, snapshot) {
         final docs = (snapshot.data?.docs ?? []).where((doc) {
           if (_searchQuery.isEmpty) return true;
           final d = doc.data() as Map<String, dynamic>? ?? {};
           return (d['name'] ?? '').toString().contains(_searchQuery) ||
-              (d['kiroId'] ?? '').toString().toLowerCase().contains(_searchQuery.toLowerCase());
+              (d['kiroId'] ?? '')
+                  .toString()
+                  .toLowerCase()
+                  .contains(_searchQuery.toLowerCase());
         }).toList();
 
         if (docs.isEmpty) {
@@ -1071,6 +1267,8 @@ class _HomeScreenState extends State<HomeScreen> {
     required VoidCallback onTap,
     required VoidCallback onLongPress,
   }) {
+    final showAvatar = !_lowDataMode && avatarBase64 != null && avatarBase64.isNotEmpty;
+
     return GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
@@ -1087,9 +1285,16 @@ class _HomeScreenState extends State<HomeScreen> {
             CircleAvatar(
               radius: 24,
               backgroundColor: _goldPrimary,
-              backgroundImage: avatarBase64 != null ? MemoryImage(base64Decode(avatarBase64)) : null,
-              child: avatarBase64 == null
-                  ? Text(name.isNotEmpty ? name[0] : 'ص', style: const TextStyle(color: _bgDark, fontWeight: FontWeight.bold, fontSize: 18))
+              backgroundImage: showAvatar ? MemoryImage(base64Decode(avatarBase64)) : null,
+              child: !showAvatar
+                  ? Text(
+                      name.isNotEmpty ? name[0] : 'ص',
+                      style: const TextStyle(
+                        color: _bgDark,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                      ),
+                    )
                   : null,
             ),
             const SizedBox(width: 12),
@@ -1097,9 +1302,21 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(name, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
+                  Text(
+                    name,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                   const SizedBox(height: 2),
-                  Text(bio, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: bioColor, fontSize: 12.5)),
+                  Text(
+                    bio,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: bioColor, fontSize: 12.5),
+                  ),
                 ],
               ),
             ),
@@ -1144,16 +1361,26 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 7),
                     decoration: BoxDecoration(
                       gradient: isSelected
-                          ? const LinearGradient(colors: [_goldLight, _goldPrimary], begin: Alignment.topCenter, end: Alignment.bottomCenter)
+                          ? const LinearGradient(
+                              colors: [_goldLight, _goldPrimary],
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                            )
                           : null,
                       color: isSelected ? null : _cardDark,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: isSelected ? _goldLight : _goldPrimary.withOpacity(0.25)),
+                      border: Border.all(
+                        color: isSelected ? _goldLight : _goldPrimary.withOpacity(0.25),
+                      ),
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(items[index]['icon'] as IconData, size: 22, color: isSelected ? _bgDark : _goldLight),
+                        Icon(
+                          items[index]['icon'] as IconData,
+                          size: 22,
+                          color: isSelected ? _bgDark : _goldLight,
+                        ),
                         const SizedBox(height: 3),
                         Text(
                           items[index]['label'] as String,
