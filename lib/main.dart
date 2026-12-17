@@ -80,7 +80,6 @@ class KiroApp extends StatelessWidget {
             return const LoginScreen();
           }
 
-          // مسجل دخول → تحقق من وجود kiroId في Firestore
           return StreamBuilder<DocumentSnapshot>(
             stream: FirebaseFirestore.instance
                 .collection('users')
@@ -96,8 +95,10 @@ class KiroApp extends StatelessWidget {
 
               final data = userSnap.data!.data() as Map<String, dynamic>?;
               final kiroId = (data?['kiroId'] ?? '').toString().trim();
+              final name = (data?['name'] ?? '').toString().trim();
 
-              if (kiroId.isEmpty) {
+              // ✅ إذا أي منهما فارغ → SetupProfileScreen
+              if (kiroId.isEmpty || name.isEmpty) {
                 return const SetupProfileScreen();
               }
 
