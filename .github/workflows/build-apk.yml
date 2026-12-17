@@ -37,8 +37,8 @@ jobs:
           grep -q "android.useAndroidX=true" android/gradle.properties || echo "android.useAndroidX=true" >> android/gradle.properties
           grep -q "android.enableJetifier=true" android/gradle.properties || echo "android.enableJetifier=true" >> android/gradle.properties
 
-          # ✅ لا نغيّر gradle-wrapper ولا نضع قيود ذاكرة/عمال زائدة
-          # ✅ فقط compileSdk = 35 و targetSdk = 34
+          # ✅ زيادة ذاكرة Gradle إلى 4GB (لحل OutOfMemoryError)
+          grep -q "org.gradle.jvmargs" android/gradle.properties || echo "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" >> android/gradle.properties
 
           if [ -f android/app/build.gradle.kts ]; then
             sed -i -E 's/compileSdk[[:space:]]*=[[:space:]]*[^[:space:]]+/compileSdk = 35/g' android/app/build.gradle.kts
