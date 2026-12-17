@@ -459,7 +459,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onChanged: _toggleDarkMode,
                     title: const Text('الوضع الداكن', style: TextStyle(color: Colors.white)),
                     secondary: const Icon(Icons.dark_mode, color: _gold),
-                    activeThumbColor: _gold,
+                    activeColor: _gold, // ← تم التعديل هنا
                   ),
                   const Divider(color: Colors.white12, height: 0),
                   SwitchListTile(
@@ -467,7 +467,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onChanged: _toggleNotifications,
                     title: const Text('الإشعارات', style: TextStyle(color: Colors.white)),
                     secondary: const Icon(Icons.notifications, color: _gold),
-                    activeThumbColor: _gold,
+                    activeColor: _gold, // ← تم التعديل هنا
                   ),
                 ],
               ),
