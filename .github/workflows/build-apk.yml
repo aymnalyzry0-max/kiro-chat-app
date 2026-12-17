@@ -29,7 +29,7 @@ jobs:
           flutter-version: '3.27.0'
           channel: stable
 
-      - name: Configure Android & Memory
+      - name: Configure Android
         run: |
           mkdir -p android
           touch android/gradle.properties
@@ -37,14 +37,8 @@ jobs:
           grep -q "android.useAndroidX=true" android/gradle.properties || echo "android.useAndroidX=true" >> android/gradle.properties
           grep -q "android.enableJetifier=true" android/gradle.properties || echo "android.enableJetifier=true" >> android/gradle.properties
 
-          grep -q "org.gradle.jvmargs" android/gradle.properties || echo "org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8" >> android/gradle.properties
-          grep -q "org.gradle.daemon=false" android/gradle.properties || echo "org.gradle.daemon=false" >> android/gradle.properties
-          grep -q "org.gradle.parallel=false" android/gradle.properties || echo "org.gradle.parallel=false" >> android/gradle.properties
-          grep -q "org.gradle.workers.max=2" android/gradle.properties || echo "org.gradle.workers.max=2" >> android/gradle.properties
-
-          if [ -f android/gradle/wrapper/gradle-wrapper.properties ]; then
-            sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.9-all.zip|' android/gradle/wrapper/gradle-wrapper.properties
-          fi
+          # ✅ لا نغيّر gradle-wrapper ولا نضع قيود ذاكرة/عمال زائدة
+          # ✅ فقط compileSdk = 35 و targetSdk = 34
 
           if [ -f android/app/build.gradle.kts ]; then
             sed -i -E 's/compileSdk[[:space:]]*=[[:space:]]*[^[:space:]]+/compileSdk = 35/g' android/app/build.gradle.kts
@@ -114,16 +108,19 @@ jobs:
 
       - name: Build APK
         run: flutter build apk --release
-        working-directory: .
 
       - name: List APK Output
+        if: always()
         run: |
+          echo "=== build/app/outputs ==="
+          ls -la build/app/outputs/ || echo "Not found"
           echo "=== build/app/outputs/flutter-apk ==="
           ls -la build/app/outputs/flutter-apk/ || echo "Not found"
           echo "=== Search for APK ==="
           find . -name "*.apk" -type f 2>/dev/null || echo "No APK found"
 
       - name: Upload Release APK
+        if: success()
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
