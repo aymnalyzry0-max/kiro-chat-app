@@ -42,12 +42,10 @@ jobs:
           grep -q "org.gradle.parallel=false" android/gradle.properties || echo "org.gradle.parallel=false" >> android/gradle.properties
           grep -q "org.gradle.workers.max=2" android/gradle.properties || echo "org.gradle.workers.max=2" >> android/gradle.properties
 
-          # ✅ تحديث Gradle إلى 8.9 (لـ aapt2 مع SDK 35)
           if [ -f android/gradle/wrapper/gradle-wrapper.properties ]; then
             sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.9-all.zip|' android/gradle/wrapper/gradle-wrapper.properties
           fi
 
-          # ✅ compileSdk = 35 (للمكتبات) + targetSdk = 34 (للتطبيق)
           if [ -f android/app/build.gradle.kts ]; then
             sed -i -E 's/compileSdk[[:space:]]*=[[:space:]]*[^[:space:]]+/compileSdk = 35/g' android/app/build.gradle.kts
             sed -i -E 's/targetSdk[[:space:]]*=[[:space:]]*[^[:space:]]+/targetSdk = 34/g' android/app/build.gradle.kts
@@ -116,6 +114,7 @@ jobs:
 
       - name: Build APK
         run: flutter build apk --release
+        working-directory: .
 
       - name: List APK Output
         run: |
