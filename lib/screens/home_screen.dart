@@ -32,10 +32,14 @@ class _HomeScreenState extends State<HomeScreen> {
   String get _kiroId {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null || uid.isEmpty) return '7770000000';
-    final short = uid.length >= 7 ? uid.substring(uid.length - 7) : uid.padLeft(7, '0');
-    return '777${short.toUpperCase()}';
+    final digitsOnly = uid.codeUnits.join();
+    final suffix = digitsOnly.length >= 7
+        ? digitsOnly.substring(digitsOnly.length - 7)
+        : digitsOnly.padLeft(7, '0');
+    return '777$suffix';
   }
 
+  }
   String _buildDirectChatId(String uidA, String uidB) {
     final sorted = [uidA, uidB]..sort();
     return '${sorted[0]}_${sorted[1]}';
@@ -76,6 +80,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }, SetOptions(merge: true));
   }
 
+  // ✅ لا نحفظ "مستخدم كيرو" تلقائياً
   Future<void> _syncCurrentUserProfile() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
@@ -845,4 +850,330 @@ class _HomeScreenState extends State<HomeScreen> {
                 } else if (lastSeen != null) {
                   final diff = DateTime.now().difference(lastSeen.toDate());
                   if (diff.inMinutes < 1) status = 'آخر ظهور: الآن';
-                  else if (diff.inMinutes < 60) status = '
+                  else if (diff.inMinutes < 60) status = 'آخر ظهور: قبل ${diff.inMinutes} د';
+                  else if (diff.inHours < 24) status = 'آخر ظهور: قبل ${diff.inHours} س';
+                  else status = 'آخر ظهور: قبل ${diff.inDays} ي';
+                }
+
+                final subtitle = lastMessage.isEmpty ? status : lastMessage;
+                final subtitleColor = isOnline ? Colors.greenAccent : _textSecondary;
+
+                return _chatTile(
+                  onTap: () => _openChat(chatId: doc.id, peerName: peerName, peerIdLabel: 'دردشة مباشرة'),
+                  onLongPress: () => _deleteChat(doc.id, false),
+                  onAvatarTap: () => _openFriendProfile(peerUid),
+                  title: peerName,
+                  subtitle: subtitle,
+                  subtitleColor: subtitleColor,
+                  time: timeStr,
+                  isGroup: false,
+                  avatarBase64: peerAvatar,
+                  unreadCount: unreadCount,
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _chatTile({
+    required VoidCallback onTap,
+    VoidCallback? onLongPress,
+    required String title,
+    required String subtitle,
+    required String time,
+    required bool isGroup,
+    String? avatarBase64,
+    Color subtitleColor = _textSecondary,
+    VoidCallback? onAvatarTap,
+    int unreadCount = 0,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: _cardDark,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: unreadCount > 0 ? _goldPrimary : _cardBorder,
+            width: unreadCount > 0 ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            GestureDetector(
+              onTap: onAvatarTap,
+              child: CircleAvatar(
+                radius: 26,
+                backgroundColor: _goldPrimary,
+                backgroundImage: avatarBase64 != null ? MemoryImage(base64Decode(avatarBase64)) : null,
+                child: avatarBase64 == null
+                    ? Icon(isGroup ? Icons.groups_rounded : Icons.person, color: _bgDark, size: 26)
+                    : null,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: unreadCount > 0 ? FontWeight.w900 : FontWeight.bold,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (time.isNotEmpty)
+                        Text(
+                          time,
+                          style: TextStyle(
+                            color: unreadCount > 0 ? _goldPrimary : _textSecondary,
+                            fontSize: 11,
+                            fontWeight: unreadCount > 0 ? FontWeight.bold : FontWeight.normal,
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: unreadCount > 0 ? Colors.white : subtitleColor,
+                            fontSize: 12.5,
+                            fontWeight: unreadCount > 0 ? FontWeight.w600 : FontWeight.normal,
+                          ),
+                        ),
+                      ),
+                      if (unreadCount > 0)
+                        Container(
+                          margin: const EdgeInsets.only(right: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: _goldPrimary,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            unreadCount > 99 ? '99+' : '$unreadCount',
+                            style: const TextStyle(
+                              color: _bgDark,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFriendsList() {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return const SizedBox.shrink();
+
+    return StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance
+          .collection('users').doc(uid).collection('friends')
+          .orderBy('createdAt', descending: true).snapshots(),
+      builder: (context, snapshot) {
+        final docs = (snapshot.data?.docs ?? []).where((doc) {
+          if (_searchQuery.isEmpty) return true;
+          final d = doc.data() as Map<String, dynamic>? ?? {};
+          return (d['name'] ?? '').toString().contains(_searchQuery) ||
+              (d['kiroId'] ?? '').toString().toLowerCase().contains(_searchQuery.toLowerCase());
+        }).toList();
+
+        if (docs.isEmpty) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                'لا يوجد أصدقاء بعد.\nاضغط ⋮ → إضافة صديق.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: _textSecondary, fontSize: 14),
+              ),
+            ),
+          );
+        }
+
+        return ListView.builder(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          itemCount: docs.length,
+          itemBuilder: (context, index) {
+            final doc = docs[index];
+            final d = doc.data() as Map<String, dynamic>? ?? {};
+            final friendUid = (d['uid'] ?? '').toString();
+            final fallbackName = (d['name'] ?? 'صديق').toString();
+            final kiroId = (d['kiroId'] ?? '7770000000').toString();
+
+            if (friendUid.isEmpty) {
+              return _friendTile(
+                name: fallbackName,
+                bio: kiroId,
+                onTap: () {},
+                onLongPress: () => _removeFriend(doc.id, fallbackName),
+              );
+            }
+
+            return StreamBuilder<DocumentSnapshot>(
+              stream: FirebaseFirestore.instance.collection('users').doc(friendUid).snapshots(),
+              builder: (context, snap) {
+                final fresh = snap.data?.data() as Map<String, dynamic>? ?? {};
+                final name = (fresh['name'] ?? fallbackName).toString();
+                final bio = (fresh['bio'] ?? '').toString();
+                final avatar = fresh['avatarBase64']?.toString();
+                final isOnline = fresh['isOnline'] == true;
+
+                return _friendTile(
+                  name: name,
+                  bio: isOnline ? 'متصل الآن' : bio,
+                  bioColor: isOnline ? Colors.greenAccent : _textSecondary,
+                  avatarBase64: avatar,
+                  onTap: () => _openFriendProfile(friendUid),
+                  onLongPress: () => _removeFriend(doc.id, name),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _friendTile({
+    required String name,
+    required String bio,
+    Color bioColor = _textSecondary,
+    String? avatarBase64,
+    required VoidCallback onTap,
+    required VoidCallback onLongPress,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: _cardDark,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _cardBorder),
+        ),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 24,
+              backgroundColor: _goldPrimary,
+              backgroundImage: avatarBase64 != null ? MemoryImage(base64Decode(avatarBase64)) : null,
+              child: avatarBase64 == null
+                  ? Text(name.isNotEmpty ? name[0] : 'ص', style: const TextStyle(color: _bgDark, fontWeight: FontWeight.bold, fontSize: 18))
+                  : null,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 2),
+                  Text(bio, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: bioColor, fontSize: 12.5)),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_left, color: _textSecondary),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomNavBar() {
+    final items = [
+      {'icon': Icons.home_rounded, 'label': 'الرئيسية'},
+      {'icon': Icons.chat_bubble_outline_rounded, 'label': 'الدردشات'},
+      {'icon': Icons.groups_outlined, 'label': 'المجموعات'},
+      {'icon': Icons.person_outline_rounded, 'label': 'الأصدقاء'},
+      {'icon': Icons.settings_outlined, 'label': 'الإعدادات'},
+    ];
+    return Container(
+      decoration: BoxDecoration(
+        color: _bgDark,
+        border: Border(top: BorderSide(color: _goldPrimary.withOpacity(0.28), width: 1)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          child: Row(
+            children: List.generate(items.length, (index) {
+              final bool isSelected = _selectedIndex == index;
+              return Expanded(
+                child: GestureDetector(
+                  onTap: () {
+                    if (index == 4) {
+                      _openSettings();
+                    } else {
+                      setState(() => _selectedIndex = index);
+                    }
+                  },
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 2),
+                    padding: const EdgeInsets.symmetric(vertical: 7),
+                    decoration: BoxDecoration(
+                      gradient: isSelected
+                          ? const LinearGradient(colors: [_goldLight, _goldPrimary], begin: Alignment.topCenter, end: Alignment.bottomCenter)
+                          : null,
+                      color: isSelected ? null : _cardDark,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: isSelected ? _goldLight : _goldPrimary.withOpacity(0.25)),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(items[index]['icon'] as IconData, size: 22, color: isSelected ? _bgDark : _goldLight),
+                        const SizedBox(height: 3),
+                        Text(
+                          items[index]['label'] as String,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
+                            color: isSelected ? _bgDark : Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ),
+      ),
+    );
+  }
+}
