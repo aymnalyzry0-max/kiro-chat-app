@@ -37,7 +37,6 @@ jobs:
           grep -q "android.useAndroidX=true" android/gradle.properties || echo "android.useAndroidX=true" >> android/gradle.properties
           grep -q "android.enableJetifier=true" android/gradle.properties || echo "android.enableJetifier=true" >> android/gradle.properties
 
-          # ✅ زيادة ذاكرة Gradle إلى 4GB (لحل OutOfMemoryError)
           grep -q "org.gradle.jvmargs" android/gradle.properties || echo "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" >> android/gradle.properties
 
           if [ -f android/app/build.gradle.kts ]; then
@@ -106,16 +105,22 @@ jobs:
       - name: Get Dependencies
         run: flutter pub get
 
-      - name: Build APK
-        run: flutter build apk --release
+      - name: Build APK (Gradle Direct)
+        run: |
+          cd android
+          ./gradlew assembleRelease
 
       - name: List APK Output
         if: always()
         run: |
-          echo "=== build/app/outputs ==="
-          ls -la build/app/outputs/ || echo "Not found"
-          echo "=== build/app/outputs/flutter-apk ==="
-          ls -la build/app/outputs/flutter-apk/ || echo "Not found"
+          echo "=== android/app/build/outputs ==="
+          ls -la android/app/build/outputs/ || echo "Not found"
+          echo "=== android/app/build/outputs/apk ==="
+          ls -la android/app/build/outputs/apk/ || echo "Not found"
+          echo "=== android/app/build/outputs/apk/release ==="
+          ls -la android/app/build/outputs/apk/release/ || echo "Not found"
+          echo "=== android/app/build/outputs/flutter-apk ==="
+          ls -la android/app/build/outputs/flutter-apk/ || echo "Not found"
           echo "=== Search for APK ==="
           find . -name "*.apk" -type f 2>/dev/null || echo "No APK found"
 
@@ -125,7 +130,7 @@ jobs:
         with:
           tag_name: v${{ github.run_number }}
           name: Kiro v${{ github.run_number }}
-          files: build/app/outputs/flutter-apk/app-release.apk
+          files: android/app/build/outputs/apk/release/app-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
