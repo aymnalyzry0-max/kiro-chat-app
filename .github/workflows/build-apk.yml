@@ -72,29 +72,27 @@ jobs:
           done
 
           if [ ! -f android/app/src/main/res/values/styles.xml ]; then
-            cat << 'EOF' > android/app/src/main/res/values/styles.xml
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
-        <item name="android:windowBackground">@android:color/white</item>
-    </style>
-    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
-        <item name="android:windowBackground">?android:colorBackground</item>
-    </style>
-</resources>
-EOF
+            echo '<?xml version="1.0" encoding="utf-8"?>' > android/app/src/main/res/values/styles.xml
+            echo '<resources>' >> android/app/src/main/res/values/styles.xml
+            echo '    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">' >> android/app/src/main/res/values/styles.xml
+            echo '        <item name="android:windowBackground">@android:color/white</item>' >> android/app/src/main/res/values/styles.xml
+            echo '    </style>' >> android/app/src/main/res/values/styles.xml
+            echo '    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">' >> android/app/src/main/res/values/styles.xml
+            echo '        <item name="android:windowBackground">?android:colorBackground</item>' >> android/app/src/main/res/values/styles.xml
+            echo '    </style>' >> android/app/src/main/res/values/styles.xml
+            echo '</resources>' >> android/app/src/main/res/values/styles.xml
           fi
 
-          python3 - << 'PYEOF'
-import base64, os
-png_b64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
-data = base64.b64decode(png_b64)
-for d in ['mipmap-hdpi','mipmap-mdpi','mipmap-xhdpi','mipmap-xxhdpi','mipmap-xxxhdpi']:
-    path = f'android/app/src/main/res/{d}/ic_launcher.png'
-    if not os.path.exists(path):
-        with open(path, 'wb') as f:
-            f.write(data)
-PYEOF
+          python3 -c "
+          import base64, os
+          png_b64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+          data = base64.b64decode(png_b64)
+          for d in ['mipmap-hdpi','mipmap-mdpi','mipmap-xhdpi','mipmap-xxhdpi','mipmap-xxxhdpi']:
+              path = f'android/app/src/main/res/{d}/ic_launcher.png'
+              if not os.path.exists(path):
+                  with open(path, 'wb') as f:
+                      f.write(data)
+          "
 
       - name: Generate Supabase config
         env:
@@ -103,12 +101,10 @@ PYEOF
         run: |
           set -e
           mkdir -p lib/services
-          cat << EOF > lib/services/supabase_config.dart
-class SupabaseConfig {
-  static const String url = '$SUPABASE_URL';
-  static const String anonKey = '$SUPABASE_ANON_KEY';
-}
-EOF
+          echo "class SupabaseConfig {" > lib/services/supabase_config.dart
+          echo "  static const String url = '$SUPABASE_URL';" >> lib/services/supabase_config.dart
+          echo "  static const String anonKey = '$SUPABASE_ANON_KEY';" >> lib/services/supabase_config.dart
+          echo "}" >> lib/services/supabase_config.dart
 
       - name: Clean Project
         run: flutter clean
@@ -135,4 +131,39 @@ EOF
           echo "=== android/app/build/outputs/apk ==="
           ls -la android/app/build/outputs/apk/ || echo "Not found"
           echo "=== android/app/build/outputs/apk/release ==="
-          ls -la android/app/build/outputs/apk/release/
+          ls -la android/app/build/outputs/apk/release/ || echo "Not found"
+          find . -name "*.apk" -type f 2>/dev/null || echo "No APK found"
+
+      - name: Upload Release APK
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Kiro v${{ github.run_number }}
+          files: android/app/build/outputs/apk/release/app-release.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Bump App Version After Success
+        if: success()
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          if [ -f android/app/build.gradle.kts ]; then
+            CURRENT_CODE=$(grep -oE 'versionCode[[:space:]]*=[[:space:]]*[0-9]+' android/app/build.gradle.kts | grep -oE '[0-9]+' | head -n1)
+            CURRENT_NAME=$(grep -oE 'versionName[[:space:]]*=[[:space:]]*"[^"]+"' android/app/build.gradle.kts | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1)
+            if [ -n "$CURRENT_CODE" ] && [ -n "$CURRENT_NAME" ]; then
+              NEW_CODE=$((CURRENT_CODE + 1))
+              PATCH=$(echo "$CURRENT_NAME" | cut -d. -f3)
+              NEW_PATCH=$((PATCH + 1))
+              NEW_NAME="1.0.$NEW_PATCH"
+              sed -i -E "s/versionCode[[:space:]]*=[[:space:]]*[0-9]+/versionCode = $NEW_CODE/g" android/app/build.gradle.kts
+              sed -i -E "s/versionName[[:space:]]*=[[:space:]]*\"[^\"]+\"/versionName = \"$NEW_NAME\"/g" android/app/build.gradle.kts
+              git add android/app/build.gradle.kts
+              git commit -m "chore: bump app version to $NEW_NAME ($NEW_CODE) [skip ci]" || exit 0
+              git pull --rebase origin main
+              git push origin HEAD:main
+            fi
+          fi
