@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -29,14 +31,16 @@ jobs:
           flutter-version: '3.27.0'
           channel: stable
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Configure Android
         run: |
-          mkdir -p android
+          set -e
+          mkdir -p android/app
           touch android/gradle.properties
-
           grep -q "android.useAndroidX=true" android/gradle.properties || echo "android.useAndroidX=true" >> android/gradle.properties
           grep -q "android.enableJetifier=true" android/gradle.properties || echo "android.enableJetifier=true" >> android/gradle.properties
-
           grep -q "org.gradle.jvmargs" android/gradle.properties || echo "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" >> android/gradle.properties
 
           if [ -f android/app/build.gradle.kts ]; then
@@ -48,56 +52,63 @@ jobs:
           fi
 
       - name: Create google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
+          set -e
           mkdir -p android/app
-          if [ -n "${{ secrets.GOOGLE_SERVICES_JSON }}" ]; then
-            printf '%s\n' '${{ secrets.GOOGLE_SERVICES_JSON }}' > android/app/google-services.json
-          fi
-          if [ ! -f "android/app/google-services.json" ]; then
-            echo "ERROR: google-services.json is missing!"
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "ERROR: GOOGLE_SERVICES_JSON secret is missing!"
             exit 1
           fi
+          printf '%s\n' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
 
       - name: Ensure Android Resources Exist
         run: |
+          set -e
           mkdir -p android/app/src/main/res/values
           for d in mipmap-hdpi mipmap-mdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
-            mkdir -p android/app/src/main/res/$d
+            mkdir -p "android/app/src/main/res/$d"
           done
 
           if [ ! -f android/app/src/main/res/values/styles.xml ]; then
             cat << 'EOF' > android/app/src/main/res/values/styles.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
-                  <item name="android:windowBackground">@android:color/white</item>
-              </style>
-              <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
-                  <item name="android:windowBackground">?android:colorBackground</item>
-              </style>
-          </resources>
-          EOF
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
+    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">?android:colorBackground</item>
+    </style>
+</resources>
+EOF
           fi
 
-          python3 -c "
-          import base64, os
-          png_b64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
-          data = base64.b64decode(png_b64)
-          for d in ['mipmap-hdpi','mipmap-mdpi','mipmap-xhdpi','mipmap-xxhdpi','mipmap-xxxhdpi']:
-              path = f'android/app/src/main/res/{d}/ic_launcher.png'
-              if not os.path.exists(path):
-                  with open(path, 'wb') as f: f.write(data)
-          "
+          python3 - << 'PYEOF'
+import base64, os
+png_b64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+data = base64.b64decode(png_b64)
+for d in ['mipmap-hdpi','mipmap-mdpi','mipmap-xhdpi','mipmap-xxhdpi','mipmap-xxxhdpi']:
+    path = f'android/app/src/main/res/{d}/ic_launcher.png'
+    if not os.path.exists(path):
+        with open(path, 'wb') as f:
+            f.write(data)
+PYEOF
 
       - name: Generate Supabase config
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
+          set -e
           mkdir -p lib/services
-          cat << 'EOF' > lib/services/supabase_config.dart
-          class SupabaseConfig {
-            static const String url = '${{ secrets.SUPABASE_URL }}';
-            static const String anonKey = '${{ secrets.SUPABASE_ANON_KEY }}';
-          }
-          EOF
+          cat << EOF > lib/services/supabase_config.dart
+class SupabaseConfig {
+  static const String url = '$SUPABASE_URL';
+  static const String anonKey = '$SUPABASE_ANON_KEY';
+}
+EOF
 
       - name: Clean Project
         run: flutter clean
@@ -105,10 +116,16 @@ jobs:
       - name: Get Dependencies
         run: flutter pub get
 
-      - name: Build APK (Gradle Direct)
+      - name: Generate Gradle Wrapper
+        working-directory: android
         run: |
-          cd android
-          ./gradlew assembleRelease
+          set -e
+          gradle wrapper --gradle-version 8.7 --distribution-type bin
+          chmod +x gradlew
+
+      - name: Build APK (Gradle Direct)
+        working-directory: android
+        run: ./gradlew assembleRelease
 
       - name: List APK Output
         if: always()
@@ -118,38 +135,4 @@ jobs:
           echo "=== android/app/build/outputs/apk ==="
           ls -la android/app/build/outputs/apk/ || echo "Not found"
           echo "=== android/app/build/outputs/apk/release ==="
-          ls -la android/app/build/outputs/apk/release/ || echo "Not found"
-          echo "=== android/app/build/outputs/flutter-apk ==="
-          ls -la android/app/build/outputs/flutter-apk/ || echo "Not found"
-          echo "=== Search for APK ==="
-          find . -name "*.apk" -type f 2>/dev/null || echo "No APK found"
-
-      - name: Upload Release APK
-        if: success()
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ github.run_number }}
-          name: Kiro v${{ github.run_number }}
-          files: android/app/build/outputs/apk/release/app-release.apk
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Bump App Version After Success
-        if: success()
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-          if [ -f android/app/build.gradle.kts ]; then
-            CURRENT_CODE=$(grep -oE 'versionCode[[:space:]]*=[[:space:]]*[0-9]+' android/app/build.gradle.kts | grep -oE '[0-9]+')
-            CURRENT_NAME=$(grep -oE 'versionName[[:space:]]*=[[:space:]]*"[^"]+"' android/app/build.gradle.kts | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
-            NEW_CODE=$((CURRENT_CODE + 1))
-            PATCH=$(echo $CURRENT_NAME | cut -d. -f3)
-            NEW_PATCH=$((PATCH + 1))
-            NEW_NAME="1.0.$NEW_PATCH"
-            sed -i -E "s/versionCode[[:space:]]*=[[:space:]]*[0-9]+/versionCode = $NEW_CODE/g" android/app/build.gradle.kts
-            sed -i -E "s/versionName[[:space:]]*=[[:space:]]*\"[^\"]+\"/versionName = \"$NEW_NAME\"/g" android/app/build.gradle.kts
-            git add android/app/build.gradle.kts
-            git commit -m "chore: bump app version to $NEW_NAME ($NEW_CODE) [skip ci]" || echo "No changes"
-            git push
-          fi
+          ls -la android/app/build/outputs/apk/release/
